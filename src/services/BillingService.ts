@@ -1,6 +1,7 @@
 /**
  * BillingService.ts
  * TypeScript bridge to the native Android Google Play BillingPlugin.
+ * Supports both Subscriptions (SUBS) and One-Time Lifetime Purchases (INAPP).
  */
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
@@ -8,6 +9,7 @@ import { MONETIZATION_CONFIG } from '../config/monetizationConfig';
 
 export interface SubscriptionProduct {
   productId: string;
+  productType?: 'subs' | 'inapp';
   title: string;
   description?: string;
   formattedPrice: string;
@@ -19,9 +21,20 @@ interface BillingPluginInterface {
   querySubscriptions(options: { productIds: string[] }): Promise<{
     products: SubscriptionProduct[];
   }>;
+  queryInAppProducts(options: { productIds: string[] }): Promise<{
+    products: SubscriptionProduct[];
+  }>;
   purchaseSubscription(options: {
     productId: string;
     offerToken?: string;
+  }): Promise<{
+    purchased: boolean;
+    pending?: boolean;
+    productId?: string;
+    purchaseToken?: string;
+  }>;
+  purchaseInApp(options: {
+    productId: string;
   }): Promise<{
     purchased: boolean;
     pending?: boolean;
@@ -43,28 +56,48 @@ class BillingServiceImpl {
     if (!this.isNative) {
       return MONETIZATION_CONFIG.FALLBACK_PLANS.map(p => ({
         productId: p.productId,
+        productType: p.productType,
         title: p.title,
         formattedPrice: p.formattedPrice,
-        billingPeriod: p.productId.includes('yearly') ? 'P1Y' : 'P1M',
+        billingPeriod: p.productType === 'subs' ? 'P1M' : undefined,
       }));
     }
 
+    const combined: SubscriptionProduct[] = [];
+
     try {
-      const res = await BillingPlugin.querySubscriptions({
-        productIds: [
-          MONETIZATION_CONFIG.SUBSCRIPTIONS.YEARLY_ID,
-          MONETIZATION_CONFIG.SUBSCRIPTIONS.MONTHLY_ID,
-        ],
+      const subsRes = await BillingPlugin.querySubscriptions({
+        productIds: [MONETIZATION_CONFIG.SUBSCRIPTIONS.MONTHLY_ID],
       });
-      if (res.products && res.products.length > 0) {
-        return res.products;
+      if (subsRes.products) {
+        combined.push(
+          ...subsRes.products.map(p => ({ ...p, productType: 'subs' as const }))
+        );
       }
     } catch (err) {
-      console.warn('[BillingService] querySubscriptions fallback:', err);
+      console.warn('[BillingService] querySubscriptions error:', err);
+    }
+
+    try {
+      const inAppRes = await BillingPlugin.queryInAppProducts({
+        productIds: [MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID],
+      });
+      if (inAppRes.products) {
+        combined.push(
+          ...inAppRes.products.map(p => ({ ...p, productType: 'inapp' as const }))
+        );
+      }
+    } catch (err) {
+      console.warn('[BillingService] queryInAppProducts error:', err);
+    }
+
+    if (combined.length > 0) {
+      return combined;
     }
 
     return MONETIZATION_CONFIG.FALLBACK_PLANS.map(p => ({
       productId: p.productId,
+      productType: p.productType,
       title: p.title,
       formattedPrice: p.formattedPrice,
     }));
@@ -81,8 +114,13 @@ class BillingServiceImpl {
       };
     }
 
+    const isLifetime = productId === MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID;
+
     try {
-      const res = await BillingPlugin.purchaseSubscription({ productId, offerToken });
+      const res = isLifetime
+        ? await BillingPlugin.purchaseInApp({ productId })
+        : await BillingPlugin.purchaseSubscription({ productId, offerToken });
+
       if (res.purchased) {
         return { success: true };
       }

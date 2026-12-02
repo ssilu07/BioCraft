@@ -51,7 +51,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
   } = useSubscription();
 
   const [selectedPlanId, setSelectedPlanId] = useState<string>(
-    MONETIZATION_CONFIG.SUBSCRIPTIONS.YEARLY_ID
+    MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID
   );
 
   if (!isPaywallOpen) return null;
@@ -147,7 +147,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
                 <div className="flex items-center justify-between gap-1 mb-1">
                   <span
                     className={`text-[9px] font-extrabold tracking-wider px-1.5 py-0.5 rounded ${
-                      plan.productId.includes('yearly')
+                      plan.productId.includes('lifetime')
                         ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950'
                         : isDark
                         ? 'bg-slate-800 text-slate-300'
@@ -194,7 +194,11 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
         >
           <Sparkles size={16} />
           <span>
-            {isProcessingPurchase ? 'Connecting to Google Play...' : 'Subscribe & Unlock Everything'}
+            {isProcessingPurchase
+              ? 'Connecting to Google Play...'
+              : selectedPlanId === MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID
+              ? 'Buy Lifetime Pro · Unlock Everything'
+              : 'Subscribe Monthly · Unlock Everything'}
           </span>
         </button>
 

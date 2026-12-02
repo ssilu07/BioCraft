@@ -267,31 +267,173 @@ public class BillingPlugin extends Plugin {
     }
 
     @PluginMethod
-    public void checkSubscriptions(PluginCall call) {
+    public void queryInAppProducts(PluginCall call) {
+        JSArray idsArray = call.getArray("productIds");
+        if (idsArray == null || idsArray.length() == 0) {
+            call.reject("productIds array is required");
+            return;
+        }
+
+        List<QueryProductDetailsParams.Product> productList = new ArrayList<>();
+        try {
+            for (int i = 0; i < idsArray.length(); i++) {
+                String id = idsArray.getString(i);
+                productList.add(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(id)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build()
+                );
+            }
+        } catch (Exception e) {
+            call.reject("Invalid productIds: " + e.getMessage());
+            return;
+        }
+
         ensureConnected(() -> {
-            QueryPurchasesParams params = QueryPurchasesParams.newBuilder()
-                .setProductType(BillingClient.ProductType.SUBS)
+            QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+                .setProductList(productList)
                 .build();
-            billingClient.queryPurchasesAsync(params, (billingResult, purchasesList) -> {
+            billingClient.queryProductDetailsAsync(params, (billingResult, queryResult) -> {
                 if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
-                    call.reject("Failed to query purchases: " + billingResult.getDebugMessage());
+                    call.reject("Query failed: " + billingResult.getDebugMessage());
                     return;
                 }
+                List<ProductDetails> productDetailsList = queryResult.getProductDetailsList();
+                JSArray items = new JSArray();
+                for (ProductDetails pd : productDetailsList) {
+                    cachedProducts.put(pd.getProductId(), pd);
+                    JSObject obj = new JSObject();
+                    obj.put("productId", pd.getProductId());
+                    obj.put("title", pd.getTitle());
+                    obj.put("description", pd.getDescription());
+                    obj.put("productType", "inapp");
+
+                    ProductDetails.OneTimePurchaseOfferDetails otp = pd.getOneTimePurchaseOfferDetails();
+                    if (otp != null) {
+                        obj.put("formattedPrice", otp.getFormattedPrice());
+                    }
+                    items.put(obj);
+                }
+                JSObject result = new JSObject();
+                result.put("products", items);
+                call.resolve(result);
+            });
+        }, call);
+    }
+
+    @PluginMethod
+    public void purchaseInApp(PluginCall call) {
+        String productId = call.getString("productId");
+        if (productId == null || productId.isEmpty()) {
+            call.reject("productId is required");
+            return;
+        }
+
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("Activity unavailable");
+            return;
+        }
+
+        ensureConnected(() -> {
+            ProductDetails cached = cachedProducts.get(productId);
+            if (cached != null) {
+                launchInAppFlow(activity, cached, call);
+            } else {
+                List<QueryProductDetailsParams.Product> list = new ArrayList<>();
+                list.add(
+                    QueryProductDetailsParams.Product.newBuilder()
+                        .setProductId(productId)
+                        .setProductType(BillingClient.ProductType.INAPP)
+                        .build()
+                );
+                billingClient.queryProductDetailsAsync(
+                    QueryProductDetailsParams.newBuilder().setProductList(list).build(),
+                    (result, queryResult) -> {
+                        List<ProductDetails> detailsList = queryResult != null ? queryResult.getProductDetailsList() : null;
+                        if (result.getResponseCode() == BillingClient.BillingResponseCode.OK
+                            && detailsList != null && !detailsList.isEmpty()) {
+                            ProductDetails pd = detailsList.get(0);
+                            cachedProducts.put(pd.getProductId(), pd);
+                            launchInAppFlow(activity, pd, call);
+                        } else {
+                            call.reject("In-app product not found in Play Console: " + productId);
+                        }
+                    }
+                );
+            }
+        }, call);
+    }
+
+    private void launchInAppFlow(Activity activity, ProductDetails pd, PluginCall call) {
+        BillingFlowParams.ProductDetailsParams productDetailsParams =
+            BillingFlowParams.ProductDetailsParams.newBuilder()
+                .setProductDetails(pd)
+                .build();
+
+        List<BillingFlowParams.ProductDetailsParams> paramsList = new ArrayList<>();
+        paramsList.add(productDetailsParams);
+
+        BillingFlowParams flowParams = BillingFlowParams.newBuilder()
+            .setProductDetailsParamsList(paramsList)
+            .build();
+
+        pendingPurchaseCall = call;
+        activity.runOnUiThread(() -> {
+            BillingResult launchResult = billingClient.launchBillingFlow(activity, flowParams);
+            if (launchResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                if (pendingPurchaseCall == call) {
+                    pendingPurchaseCall = null;
+                    call.reject("Failed to launch Play Billing: " + launchResult.getDebugMessage());
+                }
+            }
+        });
+    }
+
+    @PluginMethod
+    public void checkSubscriptions(PluginCall call) {
+        ensureConnected(() -> {
+            QueryPurchasesParams subsParams = QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.SUBS)
+                .build();
+            billingClient.queryPurchasesAsync(subsParams, (subsResult, subsPurchases) -> {
                 JSArray activeIds = new JSArray();
-                boolean isPro = false;
-                for (Purchase purchase : purchasesList) {
-                    if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                        isPro = true;
-                        acknowledgeIfNeeded(purchase);
-                        for (String pid : purchase.getProducts()) {
-                            activeIds.put(pid);
+                boolean hasSubsPro = false;
+                if (subsResult.getResponseCode() == BillingClient.BillingResponseCode.OK && subsPurchases != null) {
+                    for (Purchase purchase : subsPurchases) {
+                        if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                            hasSubsPro = true;
+                            acknowledgeIfNeeded(purchase);
+                            for (String pid : purchase.getProducts()) {
+                                activeIds.put(pid);
+                            }
                         }
                     }
                 }
-                JSObject res = new JSObject();
-                res.put("isPro", isPro);
-                res.put("activeSubscriptions", activeIds);
-                call.resolve(res);
+
+                final boolean finalHasSubsPro = hasSubsPro;
+                QueryPurchasesParams inAppParams = QueryPurchasesParams.newBuilder()
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build();
+                billingClient.queryPurchasesAsync(inAppParams, (inAppResult, inAppPurchases) -> {
+                    boolean hasInAppPro = false;
+                    if (inAppResult.getResponseCode() == BillingClient.BillingResponseCode.OK && inAppPurchases != null) {
+                        for (Purchase purchase : inAppPurchases) {
+                            if (purchase.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                                hasInAppPro = true;
+                                acknowledgeIfNeeded(purchase);
+                                for (String pid : purchase.getProducts()) {
+                                    activeIds.put(pid);
+                                }
+                            }
+                        }
+                    }
+                    JSObject res = new JSObject();
+                    res.put("isPro", finalHasSubsPro || hasInAppPro);
+                    res.put("activeSubscriptions", activeIds);
+                    call.resolve(res);
+                });
             });
         }, call);
     }

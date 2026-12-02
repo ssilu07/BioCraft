@@ -25,26 +25,30 @@ export const MONETIZATION_CONFIG = {
   // Rewarded Ad temporary Pro Pass duration (15 minutes)
   REWARDED_TRIAL_DURATION_MS: 15 * 60 * 1000,
 
-  // Google Play Console Subscription Product IDs
+  // Google Play Console Product IDs (1 Monthly Subscription + 1 Lifetime One-Time Purchase)
   SUBSCRIPTIONS: {
     MONTHLY_ID: 'biocraft_pro_monthly',
-    YEARLY_ID: 'biocraft_pro_yearly',
+  },
+  INAPP_PRODUCTS: {
+    LIFETIME_ID: 'biocraft_pro_lifetime',
   },
 
   // Fallback display prices when offline or testing in browser
   FALLBACK_PLANS: [
     {
-      productId: 'biocraft_pro_yearly',
-      title: 'BioCraft Pro Yearly',
-      badge: 'BEST VALUE · SAVE 42%',
+      productId: 'biocraft_pro_lifetime',
+      productType: 'inapp' as const,
+      title: 'BioCraft Pro Lifetime',
+      badge: 'ONE-TIME · LIFETIME ACCESS',
       formattedPrice: '₹699',
-      periodLabel: '/ year',
-      subtext: 'Just ₹58/month · Cancel anytime on Google Play',
+      periodLabel: 'one-time',
+      subtext: 'Pay once · Unlock all Pro features forever',
     },
     {
       productId: 'biocraft_pro_monthly',
+      productType: 'subs' as const,
       title: 'BioCraft Pro Monthly',
-      badge: 'FLEXIBLE',
+      badge: 'FLEXIBLE MONTHLY',
       formattedPrice: '₹99',
       periodLabel: '/ month',
       subtext: 'Billed monthly · Cancel anytime on Google Play',
