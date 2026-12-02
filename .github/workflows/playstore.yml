@@ -13,7 +13,7 @@ on:
       track:
         description: 'Google Play Track to deploy'
         required: true
-        default: 'internal'
+        default: 'production'
         type: choice
         options:
           - internal
@@ -91,8 +91,8 @@ jobs:
         id: versioning
         run: |
           # Calculate auto-incremented versionCode based on GitHub run number
-          # Using offset +1 to ensure it is always > 1 (Play Store versionCode must strictly increase)
-          DEFAULT_CODE=$(( ${{ github.run_number }} + 1 ))
+          # Offset +10 ensures versionCode is strictly greater than all previous manual/CI uploads
+          DEFAULT_CODE=$(( ${{ github.run_number }} + 10 ))
           
           if [ -n "${{ inputs.version_code }}" ]; then
             V_CODE="${{ inputs.version_code }}"
@@ -103,7 +103,7 @@ jobs:
           if [ -n "${{ inputs.version_name }}" ]; then
             V_NAME="${{ inputs.version_name }}"
           else
-            V_NAME="1.0.${{ github.run_number }}"
+            V_NAME="1.2.${{ github.run_number }}"
           fi
 
           echo "VERSION_CODE=$V_CODE" >> $GITHUB_ENV
@@ -163,5 +163,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_JSON_KEY || secrets.PLAYSTORE_SERVICE_ACCOUNT_JSON }}
           packageName: com.royals.biocraft
           releaseFiles: android/app/build/outputs/bundle/release/*.aab
-          tracks: ${{ inputs.track || 'internal' }}
+          tracks: ${{ inputs.track || 'production' }}
           status: ${{ inputs.status || 'completed' }}

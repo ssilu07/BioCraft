@@ -6,10 +6,10 @@ android {
 
     def appVersionCode = project.hasProperty('versionCode') ? 
         project.property('versionCode').toInteger() : 
-        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 12)
+        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 13)
     def appVersionName = project.hasProperty('versionName') ? 
         project.property('versionName').toString() : 
-        (System.getenv("BUILD_NAME") ?: "1.1.2")
+        (System.getenv("BUILD_NAME") ?: "1.2.0")
 
     defaultConfig {
         applicationId "com.royals.biocraft"
