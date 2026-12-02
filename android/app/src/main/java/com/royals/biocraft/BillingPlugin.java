@@ -144,11 +144,12 @@ public class BillingPlugin extends Plugin {
             QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
                 .setProductList(productList)
                 .build();
-            billingClient.queryProductDetailsAsync(params, (billingResult, productDetailsList) -> {
+            billingClient.queryProductDetailsAsync(params, (billingResult, queryResult) -> {
                 if (billingResult.getResponseCode() != BillingClient.BillingResponseCode.OK) {
                     call.reject("Query failed: " + billingResult.getDebugMessage());
                     return;
                 }
+                List<ProductDetails> productDetailsList = queryResult.getProductDetailsList();
                 JSArray items = new JSArray();
                 for (ProductDetails pd : productDetailsList) {
                     cachedProducts.put(pd.getProductId(), pd);
@@ -206,7 +207,8 @@ public class BillingPlugin extends Plugin {
                 );
                 billingClient.queryProductDetailsAsync(
                     QueryProductDetailsParams.newBuilder().setProductList(list).build(),
-                    (result, detailsList) -> {
+                    (result, queryResult) -> {
+                        List<ProductDetails> detailsList = queryResult != null ? queryResult.getProductDetailsList() : null;
                         if (result.getResponseCode() == BillingClient.BillingResponseCode.OK
                             && detailsList != null && !detailsList.isEmpty()) {
                             ProductDetails pd = detailsList.get(0);
