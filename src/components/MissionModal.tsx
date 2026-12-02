@@ -11,7 +11,9 @@ import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { MISSIONS, MissionDefinition } from '../engine/GameMissions';
 import { audioSynth } from '../engine/OrganicAudioSynth';
-import { Target, CheckCircle2, AlertCircle, X, ChevronRight, Award, Sparkles } from 'lucide-react';
+import { Target, CheckCircle2, AlertCircle, X, ChevronRight, Award, Sparkles, Lock } from 'lucide-react';
+import { useSubscription } from '../context/SubscriptionContext';
+import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 interface MissionModalProps {
   isOpen: boolean;
@@ -35,6 +37,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
   theme
 }) => {
   const isDark = theme === 'dark';
+  const { hasProAccess } = useSubscription();
   // Fire confetti and play fanfare when mission is completed
   useEffect(() => {
     if (isMissionCompleted) {
@@ -126,16 +129,22 @@ export const MissionModal: React.FC<MissionModalProps> = ({
         <div className="grid grid-cols-5 gap-2">
           {MISSIONS.map(mission => {
             const isSelected = mission.id === activeMissionId;
+            const isLocked = !FREE_TIER_LIMITS.FREE_MISSION_IDS.includes(mission.id) && !hasProAccess;
             return (
               <button
                 key={mission.id}
                 onClick={() => onSelectMission(mission.id)}
-                className={`flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all ${
+                className={`relative flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all ${
                   isSelected
                     ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)] scale-102'
+                    : isLocked
+                    ? 'bg-slate-900/35 border-amber-500/25 text-slate-400 hover:border-amber-400/50 hover:text-amber-200'
                     : 'bg-slate-900/50 border-slate-800 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
                 }`}
               >
+                {isLocked && (
+                  <Lock size={10} className="absolute top-1.5 right-1.5 text-amber-400" />
+                )}
                 <span className="text-[10px] font-mono font-bold text-slate-400">LVL {mission.id}</span>
                 <span className="text-xs font-bold truncate max-w-full">
                   {mission.title.split(' ')[0]}

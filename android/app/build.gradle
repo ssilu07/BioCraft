@@ -6,10 +6,10 @@ android {
 
     def appVersionCode = project.hasProperty('versionCode') ? 
         project.property('versionCode').toInteger() : 
-        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 2)
+        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 3)
     def appVersionName = project.hasProperty('versionName') ? 
         project.property('versionName').toString() : 
-        (System.getenv("BUILD_NAME") ?: "1.0.1")
+        (System.getenv("BUILD_NAME") ?: "1.1.0")
 
     defaultConfig {
         applicationId "com.royals.biocraft"
@@ -55,6 +55,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "com.android.billingclient:billing:7.1.1"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

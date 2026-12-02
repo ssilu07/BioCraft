@@ -4,4 +4,6 @@
     <string name="title_activity_main">BioCraft</string>
     <string name="package_name">com.royals.biocraft</string>
     <string name="custom_url_scheme">com.royals.biocraft</string>
+    <!-- Google AdMob Real App ID -->
+    <string name="admob_app_id">ca-app-pub-1811294933992844~7360003192</string>
 </resources>

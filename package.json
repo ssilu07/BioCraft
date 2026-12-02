@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
     "@capacitor/android": "^8.6.0",
     "@capacitor/core": "^8.6.0",
     "canvas-confetti": "^1.9.4",

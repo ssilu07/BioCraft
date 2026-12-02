@@ -22,10 +22,14 @@ import {
   Activity,
   Layers,
   Sun,
-  Moon
+  Moon,
+  Crown,
+  Lock
 } from 'lucide-react';
 import { Dna3DIcon } from './Bio3DIcons';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useSubscription } from '../context/SubscriptionContext';
+import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 export type SimulationMode = 'sandbox' | 'dna_lab' | 'immune_defense';
 
@@ -71,6 +75,13 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   onToggleTheme
 }) => {
   const isDark = theme === 'dark';
+  const { hasProAccess, isSubscribed, trialRemainingSeconds, openPaywall } = useSubscription();
+
+  const formatTrialTime = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
 
   return (
     <header
@@ -137,6 +148,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         >
           <Dna size={13} />
           <span className="hidden md:inline">DNA</span>
+          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
         </button>
 
         <button
@@ -154,6 +166,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         >
           <Shield size={13} />
           <span className="hidden md:inline">Immune</span>
+          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
         </button>
       </nav>
 
@@ -245,6 +258,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         >
           <Sparkles size={13} className="text-cyan-500" />
           <span className="hidden sm:inline">Atlas</span>
+          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
         </button>
 
         {/* Missions Button */}
@@ -266,8 +280,30 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         </button>
       </div>
 
-      {/* Right Controls: Theme Toggle, Audio, Speed, Pause, Reset */}
+      {/* Right Controls: Pro Badge, Theme Toggle, Audio, Speed, Pause, Reset */}
       <div className="flex items-center gap-1 sm:gap-1.5">
+        {/* BioCraft Pro Upgrade / Status Button */}
+        <button
+          onClick={() => openPaywall()}
+          title={isSubscribed ? 'BioCraft Pro Active' : 'Upgrade to BioCraft Pro'}
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-extrabold transition-all shrink-0 ${
+            isSubscribed
+              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-400'
+              : trialRemainingSeconds > 0
+              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
+              : 'bg-gradient-to-r from-amber-400 to-orange-500 border-amber-300 text-slate-950 shadow-sm hover:brightness-110'
+          }`}
+        >
+          <Crown size={12} />
+          <span className="hidden sm:inline">
+            {isSubscribed
+              ? 'PRO'
+              : trialRemainingSeconds > 0
+              ? formatTrialTime(trialRemainingSeconds)
+              : 'PRO'}
+          </span>
+        </button>
+
         {/* Theme Switcher Toggle (Sun / Moon) */}
         <button
           onClick={() => {
@@ -314,19 +350,23 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
         <div className={`hidden sm:flex items-center rounded-lg border p-0.5 text-[10px] font-mono ${
           isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-100 border-slate-300'
         }`}>
-          {[0.5, 1.0, 2.0].map((s) => (
-            <button
-              key={s}
-              onClick={() => onSetSpeed(s)}
-              className={`px-1.5 py-0.5 rounded font-bold transition-all ${
-                speed === s
-                  ? 'bg-cyan-500 text-slate-950 font-black'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              {s}×
-            </button>
-          ))}
+          {[0.5, 1.0, 2.0].map((s) => {
+            const locked = !FREE_TIER_LIMITS.FREE_SPEEDS.includes(s) && !hasProAccess;
+            return (
+              <button
+                key={s}
+                onClick={() => onSetSpeed(s)}
+                className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold transition-all ${
+                  speed === s
+                    ? 'bg-cyan-500 text-slate-950 font-black'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {s}×
+                {locked && <Lock size={8} className="text-amber-400" />}
+              </button>
+            );
+          })}
         </div>
 
         {/* Reset */}

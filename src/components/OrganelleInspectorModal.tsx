@@ -21,9 +21,12 @@ import {
   Pill,
   Sparkles,
   ChevronRight,
-  ExternalLink
+  ExternalLink,
+  Lock
 } from 'lucide-react';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useSubscription } from '../context/SubscriptionContext';
+import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 export type OrganelleId =
   | 'mitochondria'
@@ -650,6 +653,7 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
 }) => {
   const [activeOrganelle, setActiveOrganelle] = useState<OrganelleId>(selectedOrganelleId);
   const [activeTab, setActiveTab] = useState<'ultrastructure' | 'biochemistry' | 'clinical'>('ultrastructure');
+  const { hasProAccess, openPaywall } = useSubscription();
 
   // Sync if prop changes
   React.useEffect(() => {
@@ -664,6 +668,10 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
   const isDark = theme === 'dark';
 
   const handleSelect = (id: OrganelleId) => {
+    if (!FREE_TIER_LIMITS.FREE_ORGANELLE_IDS.includes(id) && !hasProAccess) {
+      openPaywall(`Unlock ${ORGANELLE_PROFILES[id].name} Deep-Dive Biochemistry with BioCraft Pro`);
+      return;
+    }
     setActiveOrganelle(id);
     onSelectOrganelle?.(id);
     audioSynth.playNucleotideClick('A');
@@ -734,6 +742,7 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
           {(Object.keys(ORGANELLE_PROFILES) as OrganelleId[]).map((orgId) => {
             const org = ORGANELLE_PROFILES[orgId];
             const isSelected = activeOrganelle === orgId;
+            const isLocked = !FREE_TIER_LIMITS.FREE_ORGANELLE_IDS.includes(orgId) && !hasProAccess;
             return (
               <button
                 key={orgId}
@@ -750,6 +759,7 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
               >
                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: org.color }} />
                 <span>{org.name}</span>
+                {isLocked && <Lock size={10} className="text-amber-400" />}
               </button>
             );
           })}

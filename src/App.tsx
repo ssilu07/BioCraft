@@ -20,8 +20,13 @@ import { CodonSequenceRibbon } from './components/CodonSequenceRibbon';
 import { MissionModal } from './components/MissionModal';
 import { BiologicalDiagramsModal } from './components/BiologicalDiagramsModal';
 import { OrganelleInspectorModal, OrganelleId } from './components/OrganelleInspectorModal';
+import { PaywallModal } from './components/PaywallModal';
+import { useSubscription } from './context/SubscriptionContext';
+import { FREE_TIER_LIMITS } from './config/monetizationConfig';
+import { adManager } from './services/AdManager';
 
 export const App: React.FC = () => {
+  const { hasProAccess, openPaywall } = useSubscription();
   // Engine Instances
   const physicsEngineRef = useRef<CellPhysicsEngine>(new CellPhysicsEngine(0, 0, 180));
   const metabolicSimulatorRef = useRef<MetabolicSimulator>(new MetabolicSimulator());
@@ -82,6 +87,15 @@ export const App: React.FC = () => {
   }, []);
 
   const handleSelectSimulationMode = (mode: SimulationMode) => {
+    if ((mode === 'dna_lab' || mode === 'immune_defense') && !hasProAccess) {
+      openPaywall(
+        mode === 'dna_lab'
+          ? 'Unlock DNA Codon Lab & CRISPR Gene Editing with BioCraft Pro'
+          : 'Unlock Immune Defense Warfare Mode with BioCraft Pro'
+      );
+      return;
+    }
+
     setActiveMode(mode);
     if (mode === 'dna_lab') {
       setZoomScale(1000);
@@ -105,9 +119,13 @@ export const App: React.FC = () => {
   const [selectedOrganelleForInspection, setSelectedOrganelleForInspection] = useState<OrganelleId>('mitochondria');
 
   const handleOpenOrganelleInspector = useCallback((orgId: OrganelleId = 'mitochondria') => {
+    if (!FREE_TIER_LIMITS.FREE_ORGANELLE_IDS.includes(orgId) && !hasProAccess) {
+      openPaywall(`Unlock ${orgId.toUpperCase()} Deep-Dive Biochemistry with BioCraft Pro`);
+      return;
+    }
     setSelectedOrganelleForInspection(orgId);
     setIsOrganelleModalOpen(true);
-  }, []);
+  }, [hasProAccess, openPaywall]);
 
   const handleExecuteOrganelleAction = useCallback((actionType: string) => {
     switch (actionType) {
@@ -166,13 +184,17 @@ export const App: React.FC = () => {
 
   // Handle Gene selection
   const handleSelectGene = useCallback((geneId: string) => {
+    if (!FREE_TIER_LIMITS.FREE_GENE_IDS.includes(geneId) && !hasProAccess) {
+      openPaywall('Unlock all CRISPR genes (FLA, HBB, SOX) with BioCraft Pro');
+      return;
+    }
     setActiveGeneId(geneId);
     const gene = PRESET_GENES.find(g => g.id === geneId) || PRESET_GENES[0];
     const transcribed = GeneticsEngine.transcribeDnaToMRna(gene.wildTypeDnaTemplate);
     setMRnaSequence(transcribed);
     const result = GeneticsEngine.translateMRna(transcribed);
     setTranslationResult(result);
-  }, []);
+  }, [hasProAccess, openPaywall]);
 
   // Start procedural ambient audio on first interaction
   useEffect(() => {
@@ -209,10 +231,15 @@ export const App: React.FC = () => {
     setMetabolicState(metabolicSimulatorRef.current.getState());
     setImmuneState({ ...immuneEngineRef.current.state });
     audioSynth.playNucleotideClick('C');
-  }, []);
+    adManager.showInterstitialIfReady(hasProAccess);
+  }, [hasProAccess]);
 
   // Switch Mission
   const handleSelectMission = useCallback((missionId: number) => {
+    if (!FREE_TIER_LIMITS.FREE_MISSION_IDS.includes(missionId) && !hasProAccess) {
+      openPaywall(`Unlock Mission ${missionId} & all 5 Bio-Engineering Challenges with BioCraft Pro`);
+      return;
+    }
     setActiveMissionId(missionId);
     setIsMissionCompleted(false);
     setMissionElapsedSeconds(0);
@@ -253,7 +280,7 @@ export const App: React.FC = () => {
     else setZoomScale(100);
 
     audioSynth.playNucleotideClick('G');
-  }, [handleSelectGene, handleUpdateMRna]);
+  }, [handleSelectGene, handleUpdateMRna, hasProAccess, openPaywall]);
 
   // Main 60 FPS Biological Simulation Loop
   useEffect(() => {
@@ -372,7 +399,13 @@ export const App: React.FC = () => {
         activeMode={activeMode}
         onSelectMode={handleSelectSimulationMode}
         speed={speed}
-        onSetSpeed={setSpeed}
+        onSetSpeed={(nextSpeed) => {
+          if (!FREE_TIER_LIMITS.FREE_SPEEDS.includes(nextSpeed) && !hasProAccess) {
+            openPaywall('Unlock High-Speed 2× Simulation with BioCraft Pro');
+            return;
+          }
+          setSpeed(nextSpeed);
+        }}
         isPaused={isPaused}
         onTogglePause={() => setIsPaused(!isPaused)}
         zoomScale={zoomScale}
@@ -381,7 +414,13 @@ export const App: React.FC = () => {
         onToggleMute={handleToggleMute}
         onReset={handleReset}
         onOpenMissions={() => setIsMissionModalOpen(true)}
-        onOpenAtlas={() => setIsAtlasModalOpen(true)}
+        onOpenAtlas={() => {
+          if (!hasProAccess) {
+            openPaywall('Unlock the Complete Biological Diagrams & Anatomical Atlas with BioCraft Pro');
+            return;
+          }
+          setIsAtlasModalOpen(true);
+        }}
         onOpenOrganelles={() => handleOpenOrganelleInspector('mitochondria')}
         activeMissionTitle={MISSIONS.find(m => m.id === activeMissionId)?.title}
         missionProgress={missionProgressPercent}
@@ -480,7 +519,12 @@ export const App: React.FC = () => {
       {/* Gamified Challenges Selector & Victory Modal */}
       <MissionModal
         isOpen={isMissionModalOpen}
-        onClose={() => setIsMissionModalOpen(false)}
+        onClose={() => {
+          setIsMissionModalOpen(false);
+          if (isMissionCompleted) {
+            adManager.showInterstitialIfReady(hasProAccess);
+          }
+        }}
         activeMissionId={activeMissionId}
         onSelectMission={handleSelectMission}
         isMissionCompleted={isMissionCompleted}
@@ -501,10 +545,19 @@ export const App: React.FC = () => {
         isOpen={isOrganelleModalOpen}
         onClose={() => setIsOrganelleModalOpen(false)}
         selectedOrganelleId={selectedOrganelleForInspection}
-        onSelectOrganelle={(id) => setSelectedOrganelleForInspection(id)}
+        onSelectOrganelle={(id) => {
+          if (!FREE_TIER_LIMITS.FREE_ORGANELLE_IDS.includes(id) && !hasProAccess) {
+            openPaywall(`Unlock ${id.toUpperCase()} Deep-Dive Biochemistry with BioCraft Pro`);
+            return;
+          }
+          setSelectedOrganelleForInspection(id);
+        }}
         onExecuteSimulationAction={handleExecuteOrganelleAction}
         theme={theme}
       />
+
+      {/* BioCraft Pro Subscription & Rewarded Ad Pass Modal */}
+      <PaywallModal theme={theme} />
     </div>
   );
 };

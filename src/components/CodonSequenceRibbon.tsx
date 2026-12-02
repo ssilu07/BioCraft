@@ -17,7 +17,9 @@ import {
 } from '../engine/GeneticsTranslator';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { Dna3DIcon } from './Bio3DIcons';
-import { Scissors, Plus, Trash2, RotateCcw, ChevronUp, ChevronDown, Dna } from 'lucide-react';
+import { Scissors, Plus, Trash2, RotateCcw, ChevronUp, ChevronDown, Dna, Lock } from 'lucide-react';
+import { useSubscription } from '../context/SubscriptionContext';
+import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 interface CodonSequenceRibbonProps {
   activeGeneId: string;
@@ -53,6 +55,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
   });
   const [selectedCodonIndex, setSelectedCodonIndex] = useState<number>(0);
   const [mutationType, setMutationType] = useState<'substitute' | 'insert' | 'delete'>('substitute');
+  const { hasProAccess } = useSubscription();
 
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
 
@@ -99,7 +102,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
   return (
     <footer
-      className={`absolute bottom-3 left-3 right-3 z-30 transition-all duration-300 rounded-2xl border p-2.5 sm:p-3 shadow-2xl backdrop-blur-md ${
+      className={`absolute ${hasProAccess ? 'bottom-3' : 'bottom-14'} left-3 right-3 z-30 transition-all duration-300 rounded-2xl border p-2.5 sm:p-3 shadow-2xl backdrop-blur-md ${
         isDark
           ? 'bg-slate-950/85 border-cyan-500/30 text-slate-100'
           : 'bg-white/95 border-slate-300 text-slate-900'
@@ -128,24 +131,28 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
           {/* Gene Presets */}
           <div className="flex items-center gap-1 overflow-x-auto">
-            {PRESET_GENES.map(gene => (
-              <button
-                key={gene.id}
-                onClick={() => {
-                  onSelectGene(gene.id);
-                  audioSynth.playNucleotideClick('G');
-                }}
-                className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
-                  activeGeneId === gene.id
-                    ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md'
-                    : isDark
-                    ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'
-                }`}
-              >
-                {gene.symbol}
-              </button>
-            ))}
+            {PRESET_GENES.map(gene => {
+              const isLocked = !FREE_TIER_LIMITS.FREE_GENE_IDS.includes(gene.id) && !hasProAccess;
+              return (
+                <button
+                  key={gene.id}
+                  onClick={() => {
+                    onSelectGene(gene.id);
+                    audioSynth.playNucleotideClick('G');
+                  }}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
+                    activeGeneId === gene.id
+                      ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md'
+                      : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200'
+                  }`}
+                >
+                  <span>{gene.symbol}</span>
+                  {isLocked && <Lock size={9} className="text-amber-400" />}
+                </button>
+              );
+            })}
           </div>
 
           <button
