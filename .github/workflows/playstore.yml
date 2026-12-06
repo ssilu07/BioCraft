@@ -103,7 +103,7 @@ jobs:
           if [ -n "${{ inputs.version_name }}" ]; then
             V_NAME="${{ inputs.version_name }}"
           else
-            V_NAME="1.2.${{ github.run_number }}"
+            V_NAME="1.3.${{ github.run_number }}"
           fi
 
           echo "VERSION_CODE=$V_CODE" >> $GITHUB_ENV

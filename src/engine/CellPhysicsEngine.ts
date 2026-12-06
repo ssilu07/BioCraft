@@ -57,9 +57,12 @@ export class CellPhysicsEngine {
   public targetArea: number = Math.PI * 180 * 180;
   public currentArea: number = Math.PI * 180 * 180;
 
-  // Lysis state
+  // Lysis & Apoptosis state
   public isBurst: boolean = false;
+  public isApoptotic: boolean = false;
+  public apoptosisProgress: number = 0; // 0..1
   public burstDebris: { x: number; y: number; vx: number; vy: number; life: number; color: string }[] = [];
+  public caspaseParticles: { x: number; y: number; vx: number; vy: number; life: number; color: string; size: number }[] = [];
 
   // Mouse interaction
   private draggedNodeIndex: number = -1;
@@ -77,7 +80,10 @@ export class CellPhysicsEngine {
     this.nodes = [];
     this.springs = [];
     this.isBurst = false;
+    this.isApoptotic = false;
+    this.apoptosisProgress = 0;
     this.burstDebris = [];
+    this.caspaseParticles = [];
 
     const angleStep = (Math.PI * 2) / this.nodeCount;
 
@@ -183,6 +189,14 @@ export class CellPhysicsEngine {
     if (this.isBurst) {
       this.updateBurstDebris(dt);
       return { cytolysisOccurred: false, currentMeanRadius: 0 };
+    }
+
+    if (this.isApoptotic) {
+      const effectiveDt = Math.min(0.033, dt * speedMultiplier);
+      this.apoptosisProgress = Math.min(1.0, this.apoptosisProgress + effectiveDt * 0.22);
+      this.currentRadius = this.baseRadius * Math.max(0.28, 1.0 - this.apoptosisProgress * 0.72);
+      this.updateCaspaseParticles(effectiveDt);
+      return { cytolysisOccurred: false, currentMeanRadius: this.currentRadius };
     }
 
     const effectiveDt = Math.min(0.033, dt * speedMultiplier);
@@ -384,6 +398,43 @@ export class CellPhysicsEngine {
     this.burstDebris = this.burstDebris.filter(d => d.life > 0);
   }
 
+  /**
+   * Programmed Cell Death (Apoptosis): orderly shrinkage, blebbing, and caspase cascade
+   */
+  public triggerApoptosis(): void {
+    if (this.isBurst || this.isApoptotic) return;
+    this.isApoptotic = true;
+    this.apoptosisProgress = 0.05;
+    this.caspaseParticles = [];
+
+    const caspaseColors = ['#f59e0b', '#fbbf24', '#c084fc', '#a855f7', '#38bdf8'];
+    for (let i = 0; i < 48; i++) {
+      const angle = (i / 48) * Math.PI * 2 + Math.random() * 0.2;
+      const r = this.currentRadius * (0.35 + Math.random() * 0.55);
+      const speed = 15 + Math.random() * 35;
+      this.caspaseParticles.push({
+        x: this.centerX + Math.cos(angle) * r,
+        y: this.centerY + Math.sin(angle) * r,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.0,
+        color: caspaseColors[i % caspaseColors.length],
+        size: 2.5 + Math.random() * 2.5
+      });
+    }
+  }
+
+  private updateCaspaseParticles(dt: number): void {
+    for (let i = 0; i < this.caspaseParticles.length; i++) {
+      const p = this.caspaseParticles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.98;
+      p.vy *= 0.98;
+      p.life = Math.max(0.15, p.life - dt * 0.14);
+    }
+  }
+
   // --- Interaction Controls ---
 
   public handlePointerDown(worldX: number, worldY: number): boolean {
@@ -421,6 +472,76 @@ export class CellPhysicsEngine {
     if (this.draggedNodeIndex !== -1 && this.nodes[this.draggedNodeIndex]) {
       this.nodes[this.draggedNodeIndex].isPinned = false;
       this.draggedNodeIndex = -1;
+    }
+  }
+
+  /**
+   * Soft-body spring spacing & gentle organic drift for multi-cell tissue clusters.
+   */
+  public static stepTissueCluster<
+    T extends { x: number; y: number; z: number; vx: number; vy: number; vz: number; radius: number; isCleared?: boolean }
+  >(cells: T[], links: Array<[number, number, number]>, dt: number): void {
+    const damping = Math.exp(-3.2 * dt);
+
+    // Gap-junction spring attraction / repulsion along neighbors
+    for (let l = 0; l < links.length; l++) {
+      const [idxA, idxB, restDist] = links[l];
+      const a = cells[idxA];
+      const b = cells[idxB];
+      if (!a || !b || a.isCleared || b.isCleared) continue;
+
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dz = b.z - a.z;
+      const dist = Math.hypot(dx, dy, dz) || 1;
+      const diff = (dist - restDist) / dist;
+      const k = 4.5 * dt;
+
+      a.vx += dx * diff * k;
+      a.vy += dy * diff * k;
+      a.vz += dz * diff * k;
+      b.vx -= dx * diff * k;
+      b.vy -= dy * diff * k;
+      b.vz -= dz * diff * k;
+    }
+
+    // Soft-body cell-to-cell collision repulsion + gentle anchor restoring force
+    for (let i = 0; i < cells.length; i++) {
+      const ci = cells[i];
+      if (ci.isCleared) continue;
+
+      for (let j = i + 1; j < cells.length; j++) {
+        const cj = cells[j];
+        if (cj.isCleared) continue;
+
+        const dx = cj.x - ci.x;
+        const dy = cj.y - ci.y;
+        const dz = cj.z - ci.z;
+        const dist = Math.hypot(dx, dy, dz) || 0.001;
+        const minDist = (ci.radius + cj.radius) * 1.12;
+        if (dist < minDist) {
+          const push = ((minDist - dist) / dist) * 14 * dt;
+          ci.vx -= dx * push;
+          ci.vy -= dy * push;
+          ci.vz -= dz * push;
+          cj.vx += dx * push;
+          cj.vy += dy * push;
+          cj.vz += dz * push;
+        }
+      }
+
+      // Gentle pull toward center so tissue stays cohesive
+      ci.vx += -ci.x * 0.18 * dt;
+      ci.vy += -ci.y * 0.18 * dt;
+      ci.vz += -ci.z * 0.35 * dt;
+
+      ci.vx *= damping;
+      ci.vy *= damping;
+      ci.vz *= damping;
+
+      ci.x += ci.vx * dt;
+      ci.y += ci.vy * dt;
+      ci.z += ci.vz * dt;
     }
   }
 }

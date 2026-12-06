@@ -5,12 +5,30 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
+import confetti from 'canvas-confetti';
 import { CellPhysicsEngine } from './engine/CellPhysicsEngine';
 import { MetabolicSimulator, MetabolicState } from './engine/MetabolicSimulator';
-import { ImmuneSystemEngine, ImmuneState } from './engine/ImmuneSystemEngine';
-import { GeneticsEngine, PRESET_GENES } from './engine/GeneticsTranslator';
+import { ImmuneSystemEngine, ImmuneState, TissueState } from './engine/ImmuneSystemEngine';
+import { GeneticsEngine, PRESET_GENES, DonorRepairTemplate } from './engine/GeneticsTranslator';
 import { audioSynth } from './engine/OrganicAudioSynth';
 import { MISSIONS } from './engine/GameMissions';
+import {
+  BIODEX_ENTRIES,
+  BioDexEntry,
+  loadUnlockedBioDex,
+  saveUnlockedBioDex,
+  evaluateBioDex
+} from './engine/BioDexRegistry';
+import {
+  getDailyScenario,
+  loadDailyProgress,
+  recordDailyCompletion,
+  calculateChallengeScore,
+  ActiveChallengeMetrics,
+  DailyProgressStore
+} from './engine/DailyChallengeEngine';
+import { TelemetryRecorder } from './engine/TelemetryRecorder';
 
 import { MicroscopeCanvas } from './components/MicroscopeCanvas';
 import { TopControlBar, SimulationMode } from './components/TopControlBar';
@@ -20,10 +38,28 @@ import { CodonSequenceRibbon } from './components/CodonSequenceRibbon';
 import { MissionModal } from './components/MissionModal';
 import { BiologicalDiagramsModal } from './components/BiologicalDiagramsModal';
 import { OrganelleInspectorModal, OrganelleId } from './components/OrganelleInspectorModal';
+import { BioDexModal } from './components/BioDexModal';
+import { DailyChallengeModal, DailyChallengeResultSummary } from './components/DailyChallengeModal';
+import { TelemetryReplayModal } from './components/TelemetryReplayModal';
 import { PaywallModal } from './components/PaywallModal';
+import { AutopsyModal } from './components/AutopsyModal';
+import { TissueCommandStrip } from './components/TissueCommandStrip';
+import { ProteinFoldModal } from './components/ProteinFoldModal';
+import { CrisprDesignerModal } from './components/CrisprDesignerModal';
+import { ScenarioStudioModal } from './components/ScenarioStudioModal';
+import {
+  CustomScenarioConfig,
+  DEFAULT_CUSTOM_SCENARIO,
+  buildExperimentReport,
+  decodeLabCode,
+  evaluateCustomObjective
+} from './services/LabReportService';
 import { useSubscription } from './context/SubscriptionContext';
 import { FREE_TIER_LIMITS } from './config/monetizationConfig';
 import { adManager } from './services/AdManager';
+import { hapticFeedback, hapticService } from './services/HapticService';
+import { OpticalFilterMode, SliceAxis } from './engine/Bio3DRenderer';
+import { diagnoseCell, generateAutopsyReport, AutopsyReport } from './engine/BioPilotDiagnostics';
 
 export const App: React.FC = () => {
   const { hasProAccess, openPaywall } = useSubscription();
@@ -31,6 +67,7 @@ export const App: React.FC = () => {
   const physicsEngineRef = useRef<CellPhysicsEngine>(new CellPhysicsEngine(0, 0, 180));
   const metabolicSimulatorRef = useRef<MetabolicSimulator>(new MetabolicSimulator());
   const immuneEngineRef = useRef<ImmuneSystemEngine>(new ImmuneSystemEngine());
+  const telemetryRecorderRef = useRef<TelemetryRecorder>(new TelemetryRecorder());
 
   // Simulation Controls State
   const [activeMode, setActiveMode] = useState<SimulationMode>('sandbox');
@@ -62,6 +99,63 @@ export const App: React.FC = () => {
     immuneEngineRef.current.state
   );
   const [isBurst, setIsBurst] = useState<boolean>(false);
+  const [isApoptotic, setIsApoptotic] = useState<boolean>(false);
+
+  // Phase 2: Bio-Dex Encyclopedia State
+  const [isBioDexOpen, setIsBioDexOpen] = useState<boolean>(false);
+  const [unlockedBioDex, setUnlockedBioDex] = useState<Record<string, string>>(() => loadUnlockedBioDex());
+  const unlockedBioDexRef = useRef<Record<string, string>>(unlockedBioDex);
+  const [discoveryToast, setDiscoveryToast] = useState<BioDexEntry | null>(null);
+  const optimalHomeostasisSecRef = useRef<number>(0);
+  const lowO2SecRef = useRef<number>(0);
+  const crisprEditsCountRef = useRef<number>(0);
+
+  // Phase 2: Daily Bio-Crisis Challenge State
+  const [isDailyModalOpen, setIsDailyModalOpen] = useState<boolean>(false);
+  const [dailyScenario] = useState(() => getDailyScenario());
+  const [dailyProgress, setDailyProgress] = useState<DailyProgressStore>(() => loadDailyProgress());
+  const [isDailyActive, setIsDailyActive] = useState<boolean>(false);
+  const [dailyResult, setDailyResult] = useState<DailyChallengeResultSummary | null>(null);
+  const dailyMetricsRef = useRef<ActiveChallengeMetrics>({
+    elapsedSec: 0,
+    atpSum: 0,
+    atpSamples: 0,
+    pipetteActionsUsed: 0,
+    acidosisSeconds: 0,
+    hypoxiaSeconds: 0,
+  });
+  const [dailyHud, setDailyHud] = useState<{ elapsedSec: number; pipettesUsed: number; liveScore: number }>({
+    elapsedSec: 0,
+    pipettesUsed: 0,
+    liveScore: 0,
+  });
+
+  // Phase 2: Telemetry Replay Modal State
+  const [isTelemetryOpen, setIsTelemetryOpen] = useState<boolean>(false);
+
+  // Phase 3: Tissue Swarm, Protein Fold, CRISPR Workbench & Scenario Studio State
+  const [tissueState, setTissueState] = useState<TissueState>(immuneEngineRef.current.tissueState);
+  const [isProteinFoldOpen, setIsProteinFoldOpen] = useState<boolean>(false);
+  const [isCrisprModalOpen, setIsCrisprModalOpen] = useState<boolean>(false);
+  const [isScenarioStudioOpen, setIsScenarioStudioOpen] = useState<boolean>(false);
+  const [cleavageFlashKey, setCleavageFlashKey] = useState<number>(0);
+  const [activeCustomScenario, setActiveCustomScenario] = useState<CustomScenarioConfig | null>(null);
+  const [customScenarioElapsedSec, setCustomScenarioElapsedSec] = useState<number>(0);
+  const [customScenarioStatus, setCustomScenarioStatus] = useState<{
+    isCompleted: boolean;
+    progressPercent: number;
+    statusMessage: string;
+  } | null>(null);
+
+  // Optical Filter & 3D Cross-Section Slicer State
+  const [opticalFilter, setOpticalFilter] = useState<OpticalFilterMode>('brightfield');
+  const [sliceEnabled, setSliceEnabled] = useState<boolean>(false);
+  const [sliceAxis, setSliceAxis] = useState<SliceAxis>('z');
+  const [sliceOffset, setSliceOffset] = useState<number>(1.0);
+
+  // Post-Mortem Autopsy Modal State
+  const [isAutopsyOpen, setIsAutopsyOpen] = useState<boolean>(false);
+  const [autopsyReport, setAutopsyReport] = useState<AutopsyReport | null>(null);
 
   // Responsive Drawer Coordination (Guarantees zero overlap on mobile/desktop)
   const [isMobile, setIsMobile] = useState<boolean>(() => {
@@ -83,7 +177,17 @@ export const App: React.FC = () => {
       }
     };
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+  const canvasBottomOffsetClass = isCodonRibbonExpanded
+    ? !isNativeBannerActive
+      ? 'bottom-[206px] sm:bottom-[184px]'
+      : 'bottom-[252px] sm:bottom-[230px]'
+    : !isNativeBannerActive
+    ? 'bottom-[74px]'
+    : 'bottom-[122px]';
+
+  return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   const handleSelectSimulationMode = (mode: SimulationMode) => {
@@ -111,6 +215,13 @@ export const App: React.FC = () => {
           immuneEngineRef.current.spawnVirion(i % 2 === 0 ? 'coronavirus' : 'bacteriophage');
         }
       }
+    } else if (mode === 'tissue_swarm') {
+      setZoomScale(100);
+      if (isMobile) setIsCodonRibbonExpanded(false);
+      if (immuneEngineRef.current.tissueState.virions.length === 0) {
+        immuneEngineRef.current.dropPathogenOutbreak(35, -25, 8);
+      }
+      setTissueState({ ...immuneEngineRef.current.tissueState });
     }
   };
 
@@ -180,6 +291,8 @@ export const App: React.FC = () => {
     setMRnaSequence(newMRna);
     const result = GeneticsEngine.translateMRna(newMRna);
     setTranslationResult(result);
+    crisprEditsCountRef.current += 1;
+    telemetryRecorderRef.current.addEvent('CRISPR Cut', 'mRNA Codon Edited');
   }, []);
 
   // Handle Gene selection
@@ -196,6 +309,84 @@ export const App: React.FC = () => {
     setTranslationResult(result);
   }, [hasProAccess, openPaywall]);
 
+  // Execute Custom CRISPR-Cas9 Cleavage & HDR Repair
+  const handleExecuteCrisprCleavage = useCallback(
+    (payload: {
+      donor: DonorRepairTemplate;
+      onTargetEfficiency: number;
+      offTargetRisk: number;
+      offTargetTriggered: boolean;
+      gRnaSequence: string;
+    }) => {
+      crisprEditsCountRef.current += 1;
+      setCleavageFlashKey((k) => k + 1);
+      setActiveGeneId(payload.donor.geneId);
+      const splicedMRna = GeneticsEngine.transcribeDnaToMRna(payload.donor.dnaTemplate);
+      setMRnaSequence(splicedMRna);
+      setTranslationResult(GeneticsEngine.translateMRna(splicedMRna));
+
+      if (payload.offTargetTriggered) {
+        metabolicSimulatorRef.current.injectToxin(12);
+      }
+    },
+    []
+  );
+
+  // Launch Custom Scenario from Scenario Studio or ?lab= URL
+  const handleLaunchCustomScenario = useCallback((config: CustomScenarioConfig) => {
+    physicsEngineRef.current.initMembrane();
+    metabolicSimulatorRef.current.reset({
+      glucose: config.glucose,
+      oxygen: config.oxygen,
+      temperature: config.temperature,
+      osmoticPressure: config.osmolarity
+    });
+    immuneEngineRef.current.reset();
+    immuneEngineRef.current.resetTissue();
+
+    if (config.virionCount > 0) {
+      if (config.simulationMode === 'tissue_swarm') {
+        immuneEngineRef.current.dropPathogenOutbreak(30, -20, config.virionCount);
+      } else {
+        for (let i = 0; i < config.virionCount; i++) {
+          immuneEngineRef.current.spawnVirion(i % 2 === 0 ? 'coronavirus' : 'bacteriophage');
+        }
+      }
+    }
+
+    const gene = PRESET_GENES.find((g) => g.id === config.geneId) || PRESET_GENES[0];
+    setActiveGeneId(gene.id);
+    const transcribed = GeneticsEngine.transcribeDnaToMRna(gene.wildTypeDnaTemplate);
+    setMRnaSequence(transcribed);
+    setTranslationResult(GeneticsEngine.translateMRna(transcribed));
+
+    setActiveMode(config.simulationMode);
+    if (config.simulationMode === 'dna_lab') setZoomScale(1000);
+    else if (config.simulationMode === 'immune_defense') setZoomScale(60);
+    else setZoomScale(100);
+
+    setIsBurst(false);
+    setActiveCustomScenario(config);
+    setCustomScenarioElapsedSec(0);
+    setCustomScenarioStatus(null);
+    setMetabolicState(metabolicSimulatorRef.current.getState());
+    setImmuneState({ ...immuneEngineRef.current.state });
+    setTissueState({ ...immuneEngineRef.current.tissueState });
+  }, []);
+
+  // Auto-load ?lab=<code> Shareable Lab Code on startup
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const labParam = params.get('lab');
+    if (labParam) {
+      const decoded = decodeLabCode(labParam);
+      if (decoded) {
+        handleLaunchCustomScenario(decoded);
+      }
+    }
+  }, [handleLaunchCustomScenario]);
+
   // Start procedural ambient audio on first interaction
   useEffect(() => {
     const handleFirstTouch = () => {
@@ -206,33 +397,142 @@ export const App: React.FC = () => {
     window.addEventListener('pointerdown', handleFirstTouch);
     window.addEventListener('keydown', handleFirstTouch);
 
-    return () => {
+    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+  const canvasBottomOffsetClass = isCodonRibbonExpanded
+    ? !isNativeBannerActive
+      ? 'bottom-[206px] sm:bottom-[184px]'
+      : 'bottom-[252px] sm:bottom-[230px]'
+    : !isNativeBannerActive
+    ? 'bottom-[74px]'
+    : 'bottom-[122px]';
+
+  return () => {
       window.removeEventListener('pointerdown', handleFirstTouch);
       window.removeEventListener('keydown', handleFirstTouch);
       audioSynth.stopAmbientHum();
     };
   }, []);
 
-  // Set audio mute
+  // Set audio mute & haptic preference
   const handleToggleMute = () => {
     const nextMuted = !isMuted;
     setIsMuted(nextMuted);
     audioSynth.setMuted(nextMuted);
+    hapticService.setEnabled(!nextMuted);
   };
+
+  // Trigger Post-Mortem Autopsy Modal 600ms after cell burst
+  useEffect(() => {
+    if (!isBurst) {
+      setIsAutopsyOpen(false);
+      return;
+    }
+    hapticFeedback('double');
+    const report = generateAutopsyReport(
+      metabolicSimulatorRef.current.getState(),
+      immuneEngineRef.current.state
+    );
+    setAutopsyReport(report);
+    const timer = window.setTimeout(() => {
+      setIsAutopsyOpen(true);
+    }, 600);
+    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+  const canvasBottomOffsetClass = isCodonRibbonExpanded
+    ? !isNativeBannerActive
+      ? 'bottom-[206px] sm:bottom-[184px]'
+      : 'bottom-[252px] sm:bottom-[230px]'
+    : !isNativeBannerActive
+    ? 'bottom-[74px]'
+    : 'bottom-[122px]';
+
+  return () => window.clearTimeout(timer);
+  }, [isBurst]);
+
+  // Heavy haptic on mission complete
+  useEffect(() => {
+    if (isMissionCompleted) {
+      hapticFeedback('heavy');
+    }
+  }, [isMissionCompleted]);
 
   // Reset Cell
   const handleReset = useCallback(() => {
     physicsEngineRef.current.initMembrane();
     metabolicSimulatorRef.current.reset();
     immuneEngineRef.current.reset();
+    telemetryRecorderRef.current.reset();
+    optimalHomeostasisSecRef.current = 0;
+    lowO2SecRef.current = 0;
     setIsBurst(false);
+    setIsApoptotic(false);
+    setIsDailyActive(false);
+    setIsAutopsyOpen(false);
+    setAutopsyReport(null);
     setIsMissionCompleted(false);
     setMissionElapsedSeconds(0);
     setMetabolicState(metabolicSimulatorRef.current.getState());
     setImmuneState({ ...immuneEngineRef.current.state });
     audioSynth.playNucleotideClick('C');
+    hapticFeedback('medium');
     adManager.showInterstitialIfReady(hasProAccess);
   }, [hasProAccess]);
+
+  // Start Daily Bio-Crisis Challenge
+  const handleStartDailyChallenge = useCallback(() => {
+    physicsEngineRef.current.initMembrane();
+    metabolicSimulatorRef.current.reset({
+      glucose: dailyScenario.initialState.glucose,
+      oxygen: dailyScenario.initialState.oxygen,
+      atp: dailyScenario.initialState.atp,
+      temperature: dailyScenario.initialState.temperature,
+      osmoticPressure: dailyScenario.initialState.osmoticPressure,
+    });
+    immuneEngineRef.current.reset();
+    if (dailyScenario.initialState.virionCount > 0) {
+      for (let i = 0; i < dailyScenario.initialState.virionCount; i++) {
+        immuneEngineRef.current.spawnVirion(i % 2 === 0 ? 'coronavirus' : 'bacteriophage');
+      }
+    }
+    if (dailyScenario.initialState.geneId) {
+      const gene = PRESET_GENES.find((g) => g.id === dailyScenario.initialState.geneId);
+      if (gene) {
+        setActiveGeneId(gene.id);
+        const dna = dailyScenario.initialState.mutatedDna || gene.wildTypeDnaTemplate;
+        const mRna = GeneticsEngine.transcribeDnaToMRna(dna);
+        setMRnaSequence(mRna);
+        setTranslationResult(GeneticsEngine.translateMRna(mRna));
+      }
+    }
+
+    telemetryRecorderRef.current.reset();
+    dailyMetricsRef.current = {
+      elapsedSec: 0,
+      atpSum: 0,
+      atpSamples: 0,
+      pipetteActionsUsed: 0,
+      acidosisSeconds: 0,
+      hypoxiaSeconds: 0,
+    };
+    setDailyHud({ elapsedSec: 0, pipettesUsed: 0, liveScore: 0 });
+    setDailyResult(null);
+    setIsDailyActive(true);
+    setIsBurst(false);
+    setIsApoptotic(false);
+    setIsAutopsyOpen(false);
+    setAutopsyReport(null);
+    setIsPaused(false);
+    setMetabolicState(metabolicSimulatorRef.current.getState());
+    setImmuneState({ ...immuneEngineRef.current.state });
+    audioSynth.playNucleotideClick('G');
+  }, [dailyScenario]);
+
+  const trackPipetteAction = useCallback(() => {
+    if (isDailyActive) {
+      dailyMetricsRef.current.pipetteActionsUsed += 1;
+    }
+  }, [isDailyActive]);
 
   // Switch Mission
   const handleSelectMission = useCallback((missionId: number) => {
@@ -301,11 +601,28 @@ export const App: React.FC = () => {
           dt,
           speed,
           flagActive,
-          thermoActive
+          thermoActive,
+          immuneEngineRef.current.state.viralLoadInternal
         );
 
         if (metabolicResult.atpProduced > 1.2 && Math.random() < 0.08) {
           audioSynth.playAtpChime(1.0);
+        }
+
+        if (metabolicResult.didCompleteMitosis) {
+          audioSynth.playMitosisCelebration();
+          telemetryRecorderRef.current.addEvent('Mitosis', 'Cytokinesis Division Complete');
+          try {
+            confetti({ particleCount: 70, spread: 65, origin: { y: 0.55 } });
+          } catch {
+            // Ignore headless canvas confetti errors
+          }
+        }
+
+        if (metabolicResult.shouldTriggerApoptosis && !physicsEngineRef.current.isApoptotic) {
+          physicsEngineRef.current.triggerApoptosis();
+          setIsApoptotic(true);
+          telemetryRecorderRef.current.addEvent('Apoptosis', 'Caspase-3 Programmed Cell Death');
         }
 
         // 2. Soft-Body Cell Physics Step
@@ -320,7 +637,9 @@ export const App: React.FC = () => {
         if (physicsResult.cytolysisOccurred || metabolicResult.wasLysisInduced) {
           if (!physicsEngineRef.current.isBurst) {
             physicsEngineRef.current.triggerCytolysis();
+            metabolicSimulatorRef.current.markNecrosis();
             audioSynth.playLysisExplosion();
+            telemetryRecorderRef.current.addEvent('Cell Burst', 'Osmotic / Acidosis Necrosis');
             setIsBurst(true);
           }
         }
@@ -341,15 +660,168 @@ export const App: React.FC = () => {
 
         if (immuneResult.didLysisOccur && !physicsEngineRef.current.isBurst) {
           physicsEngineRef.current.triggerCytolysis();
+          metabolicSimulatorRef.current.markNecrosis();
           audioSynth.playLysisExplosion();
+          telemetryRecorderRef.current.addEvent('Cell Burst', 'Viral Lysis');
           setIsBurst(true);
         }
 
-        // 4. Update Mission Evaluation every 10 frames
+        // 3b. Multi-Cell Tissue Swarm Ecology Step
+        if (activeMode === 'tissue_swarm') {
+          const tissueResult = immuneEngineRef.current.updateTissueSwarm(
+            dt,
+            curMetabolic.oxygen,
+            speed
+          );
+          if (tissueResult.engulfedCount > 0) {
+            audioSynth.playPhagocytosisPop();
+          }
+        }
+
+        // 3c. Telemetry Recorder Step
+        telemetryRecorderRef.current.recordStep(
+          dt * speed,
+          curMetabolic,
+          immuneEngineRef.current.state.viralLoadInternal
+        );
+
+        // 4. Update Mission, Bio-Dex & Daily Challenge Evaluation every 10 frames
         tickCount++;
         if (tickCount % 10 === 0) {
+          const stepSec = dt * 10 * speed;
           setMetabolicState({ ...curMetabolic });
           setImmuneState({ ...immuneEngineRef.current.state });
+          if (activeMode === 'tissue_swarm') {
+            setTissueState({ ...immuneEngineRef.current.tissueState });
+          }
+
+          if (activeCustomScenario && !customScenarioStatus?.isCompleted) {
+            const nextElapsed = customScenarioElapsedSec + stepSec;
+            setCustomScenarioElapsedSec(nextElapsed);
+            const customEval = evaluateCustomObjective(
+              activeCustomScenario,
+              curMetabolic,
+              immuneEngineRef.current.state,
+              immuneEngineRef.current.tissueState,
+              nextElapsed
+            );
+            setCustomScenarioStatus(customEval);
+            if (customEval.isCompleted) {
+              audioSynth.playMitosisCelebration();
+              try {
+                confetti({ particleCount: 90, spread: 75, origin: { y: 0.6 } });
+              } catch {
+                // Ignore headless confetti error
+              }
+            }
+          }
+
+          // Bio-Dex timers & live evaluation
+          if (
+            !physicsEngineRef.current.isBurst &&
+            !physicsEngineRef.current.isApoptotic &&
+            curMetabolic.atp >= 85 &&
+            curMetabolic.intracellularPh >= 7.25 &&
+            curMetabolic.intracellularPh <= 7.50
+          ) {
+            optimalHomeostasisSecRef.current += stepSec;
+          } else {
+            optimalHomeostasisSecRef.current = 0;
+          }
+
+          if (
+            !physicsEngineRef.current.isBurst &&
+            !physicsEngineRef.current.isApoptotic &&
+            curMetabolic.oxygen < 15
+          ) {
+            lowO2SecRef.current += stepSec;
+          } else {
+            lowO2SecRef.current = 0;
+          }
+
+          const newlyUnlocked = evaluateBioDex(
+            {
+              metabolic: curMetabolic,
+              immune: immuneEngineRef.current.state,
+              genetics: {
+                gfpActive: translationResult.mutationEffects.gfpActive,
+                flagellinActive: translationResult.mutationEffects.flagellinActive,
+                isSickleCell: translationResult.mutationEffects.isSickleCell,
+                isThermostable: translationResult.mutationEffects.isThermostable,
+              },
+              isBurst: physicsEngineRef.current.isBurst,
+              isApoptotic: physicsEngineRef.current.isApoptotic,
+              optimalHomeostasisSeconds: optimalHomeostasisSecRef.current,
+              lowO2Seconds: lowO2SecRef.current,
+              crisprEditsCount: crisprEditsCountRef.current,
+            },
+            unlockedBioDexRef.current
+          );
+
+          if (newlyUnlocked.length > 0) {
+            const nowIso = new Date().toISOString();
+            const nextMap = { ...unlockedBioDexRef.current };
+            for (const entry of newlyUnlocked) {
+              nextMap[entry.id] = nowIso;
+            }
+            unlockedBioDexRef.current = nextMap;
+            setUnlockedBioDex(nextMap);
+            saveUnlockedBioDex(nextMap);
+            setDiscoveryToast(newlyUnlocked[0]);
+            audioSynth.playMitosisCelebration();
+            try {
+              confetti({ particleCount: 85, spread: 75, origin: { y: 0.7 } });
+            } catch {
+              // Ignore headless canvas confetti errors
+            }
+          }
+
+          // Daily Bio-Crisis Challenge live grading
+          if (isDailyActive) {
+            const m = dailyMetricsRef.current;
+            m.elapsedSec += stepSec;
+            m.atpSum += curMetabolic.atp;
+            m.atpSamples += 1;
+            if (curMetabolic.intracellularPh < 7.12) m.acidosisSeconds += stepSec;
+            if (curMetabolic.oxygen < 20) m.hypoxiaSeconds += stepSec;
+
+            const cellDead = physicsEngineRef.current.isBurst || physicsEngineRef.current.isApoptotic;
+            const liveEval = calculateChallengeScore(dailyScenario, m, !cellDead);
+            setDailyHud({
+              elapsedSec: m.elapsedSec,
+              pipettesUsed: m.pipetteActionsUsed,
+              liveScore: liveEval.score,
+            });
+
+            if (cellDead || m.elapsedSec >= dailyScenario.targetDurationSec) {
+              const didSurvive = !cellDead;
+              const finalEval = calculateChallengeScore(dailyScenario, m, didSurvive);
+              setIsDailyActive(false);
+              setDailyResult({
+                score: finalEval.score,
+                rank: finalEval.rank,
+                avgAtp: finalEval.avgAtp,
+                elapsedSec: m.elapsedSec,
+                pipetteActionsUsed: m.pipetteActionsUsed,
+                didSurvive,
+              });
+              if (didSurvive) {
+                const updatedStore = recordDailyCompletion(
+                  dailyScenario,
+                  finalEval.score,
+                  finalEval.rank
+                );
+                setDailyProgress(updatedStore);
+                audioSynth.playMitosisCelebration();
+                try {
+                  confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+                } catch {
+                  // Ignore headless canvas confetti errors
+                }
+              }
+              setIsDailyModalOpen(true);
+            }
+          }
 
           // Mission checking
           const currentMission = MISSIONS.find(m => m.id === activeMissionId);
@@ -384,11 +856,44 @@ export const App: React.FC = () => {
 
     animId = requestAnimationFrame(simLoop);
 
-    return () => {
+    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+  const canvasBottomOffsetClass = isCodonRibbonExpanded
+    ? !isNativeBannerActive
+      ? 'bottom-[206px] sm:bottom-[184px]'
+      : 'bottom-[252px] sm:bottom-[230px]'
+    : !isNativeBannerActive
+    ? 'bottom-[74px]'
+    : 'bottom-[122px]';
+
+  return () => {
       cancelAnimationFrame(animId);
     };
-  }, [isPaused, speed, translationResult, activeMissionId, isMissionCompleted, missionElapsedSeconds]);
+  }, [
+    isPaused,
+    speed,
+    activeMode,
+    translationResult,
+    activeMissionId,
+    isMissionCompleted,
+    missionElapsedSeconds,
+    isDailyActive,
+    dailyScenario,
+    activeCustomScenario,
+    customScenarioElapsedSec,
+    customScenarioStatus
+  ]);
 
+
+  const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+  const canvasBottomOffsetClass = isCodonRibbonExpanded
+    ? !isNativeBannerActive
+      ? 'bottom-[206px] sm:bottom-[184px]'
+      : 'bottom-[252px] sm:bottom-[230px]'
+    : !isNativeBannerActive
+    ? 'bottom-[74px]'
+    : 'bottom-[122px]';
 
   return (
     <div className={`relative w-screen h-screen overflow-hidden font-sans transition-colors duration-300 ${
@@ -422,11 +927,127 @@ export const App: React.FC = () => {
           setIsAtlasModalOpen(true);
         }}
         onOpenOrganelles={() => handleOpenOrganelleInspector('mitochondria')}
+        onOpenBioDex={() => setIsBioDexOpen(true)}
+        onOpenDailyChallenge={() => setIsDailyModalOpen(true)}
+        onOpenTelemetry={() => setIsTelemetryOpen(true)}
+        onOpenProteinFold={() => setIsProteinFoldOpen(true)}
+        onOpenCrispr={() => setIsCrisprModalOpen(true)}
+        onOpenScenarioStudio={() => setIsScenarioStudioOpen(true)}
+        bioDexCount={Object.keys(unlockedBioDex).length}
+        bioDexTotal={BIODEX_ENTRIES.length}
+        dailyStreak={dailyProgress.currentStreak}
+        isDailyActive={isDailyActive}
         activeMissionTitle={MISSIONS.find(m => m.id === activeMissionId)?.title}
         missionProgress={missionProgressPercent}
         theme={theme}
         onToggleTheme={handleToggleTheme}
       />
+
+      {/* Daily Bio-Crisis Live Floating Objective Bar */}
+      {isDailyActive && (
+        <div
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-35 flex items-center gap-3 px-4 py-1.5 rounded-2xl border backdrop-blur-md shadow-xl text-xs font-mono ${
+            theme === 'dark'
+              ? 'bg-slate-950/90 border-amber-400/50 text-amber-200'
+              : 'bg-white/95 border-amber-500 text-slate-900'
+          }`}
+        >
+          <span className="font-extrabold text-amber-400">{dailyScenario.title}</span>
+          <span className="text-slate-400">|</span>
+          <span>
+            {dailyHud.elapsedSec.toFixed(1)}s / {dailyScenario.targetDurationSec}s
+          </span>
+          <span className="text-slate-400">|</span>
+          <span>
+            Pipettes: {dailyHud.pipettesUsed}/{dailyScenario.pipettePar}
+          </span>
+          <span className="text-slate-400">|</span>
+          <span className="font-bold text-cyan-400">{dailyHud.liveScore} pts</span>
+        </div>
+      )}
+
+      {/* Multi-Cell Tissue & Macrophage Swarm HUD */}
+      {activeMode === 'tissue_swarm' && (
+        <TissueCommandStrip
+          tissueState={tissueState}
+          onDeployMacrophages={() => {
+            immuneEngineRef.current.deployTissueMacrophages(2);
+            setTissueState({ ...immuneEngineRef.current.tissueState });
+          }}
+          onTriggerInterferon={() => {
+            immuneEngineRef.current.triggerInterferonWave();
+            setTissueState({ ...immuneEngineRef.current.tissueState });
+          }}
+          onDropOutbreak={() => {
+            immuneEngineRef.current.dropPathogenOutbreak(undefined, undefined, 12);
+            setTissueState({ ...immuneEngineRef.current.tissueState });
+          }}
+          onResetTissue={() => {
+            immuneEngineRef.current.resetTissue();
+            setTissueState({ ...immuneEngineRef.current.tissueState });
+          }}
+          theme={theme}
+        />
+      )}
+
+      {/* Custom Scenario Live Objective Pill */}
+      {activeCustomScenario && customScenarioStatus && !isDailyActive && (
+        <div
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-35 flex items-center gap-2.5 px-3.5 py-1 rounded-2xl border backdrop-blur-md shadow-xl text-xs font-mono ${
+            customScenarioStatus.isCompleted
+              ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
+              : theme === 'dark'
+              ? 'bg-slate-950/90 border-cyan-400/50 text-cyan-200'
+              : 'bg-white/95 border-cyan-500 text-slate-900'
+          }`}
+        >
+          <span className="font-extrabold">{activeCustomScenario.title}</span>
+          <span>·</span>
+          <span>{customScenarioStatus.statusMessage}</span>
+          <span className="font-bold text-emerald-400">{customScenarioStatus.progressPercent}%</span>
+          <button
+            onClick={() => setActiveCustomScenario(null)}
+            className="ml-1 text-slate-400 hover:text-white"
+            title="Dismiss Custom Mission"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Bio-Dex Discovery Toast */}
+      {discoveryToast && (
+        <div
+          className={`fixed bottom-24 sm:bottom-28 right-4 z-50 max-w-xs p-3.5 rounded-2xl border backdrop-blur-md shadow-2xl flex flex-col gap-2 animate-fade-in ${
+            theme === 'dark'
+              ? 'bg-slate-950/95 border-emerald-400/60 text-slate-100'
+              : 'bg-white/95 border-emerald-500 text-slate-900'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-mono uppercase tracking-wider font-extrabold text-emerald-400">
+              New Strain Unlocked!
+            </span>
+            <button
+              onClick={() => setDiscoveryToast(null)}
+              className="text-xs text-slate-400 hover:text-white"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="text-sm font-extrabold">{discoveryToast.name}</div>
+          <div className="text-[11px] italic text-cyan-400">{discoveryToast.scientificName}</div>
+          <button
+            onClick={() => {
+              setDiscoveryToast(null);
+              setIsBioDexOpen(true);
+            }}
+            className="mt-1 px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-600 text-slate-950 text-xs font-black text-center hover:brightness-110 transition-all"
+          >
+            View in Bio-Dex
+          </button>
+        </div>
+      )}
 
       {/* Main Dual-Layer 3D WebGL & 2D Scientific Canvas Viewport */}
       <MicroscopeCanvas
@@ -443,28 +1064,73 @@ export const App: React.FC = () => {
         activeMode={activeMode}
         theme={theme}
         onInspectOrganelle={handleOpenOrganelleInspector}
+        cleavageFlashKey={cleavageFlashKey}
+        opticalFilter={opticalFilter}
+        onChangeOpticalFilter={setOpticalFilter}
+        sliceEnabled={sliceEnabled}
+        sliceAxis={sliceAxis}
+        sliceOffset={sliceOffset}
+        onToggleSlice={() => {
+          setSliceEnabled((prev) => {
+            const next = !prev;
+            if (next && sliceOffset >= 0.99) {
+              setSliceOffset(0.15);
+            }
+            return next;
+          });
+        }}
+        onChangeSliceAxis={setSliceAxis}
+        onChangeSliceOffset={setSliceOffset}
+        onResetSlice={() => {
+          setSliceOffset(1.0);
+          setSliceEnabled(false);
+        }}
+        diagnosis={liveDiagnosis}
+        bottomOffsetClass={canvasBottomOffsetClass}
       />
 
       {/* Left Pipette & Environmental Toolbar */}
       <PipetteToolbar
-        onInjectGlucose={() => metabolicSimulatorRef.current.injectGlucose(30)}
-        onInjectOxygen={() => metabolicSimulatorRef.current.injectOxygen(25)}
-        onInjectToxin={() => metabolicSimulatorRef.current.injectToxin(20)}
+        onInjectGlucose={() => {
+          metabolicSimulatorRef.current.injectGlucose(30);
+          telemetryRecorderRef.current.addEvent('Glucose Drop', '+30 mg/dL Glucose');
+          trackPipetteAction();
+        }}
+        onInjectOxygen={() => {
+          metabolicSimulatorRef.current.injectOxygen(25);
+          trackPipetteAction();
+        }}
+        onInjectToxin={() => {
+          metabolicSimulatorRef.current.injectToxin(20);
+          trackPipetteAction();
+        }}
         onInjectAntibiotic={() => {
           immuneEngineRef.current.emitAntibodies(6);
           immuneEngineRef.current.boostAntibodyProduction(1.5);
+          trackPipetteAction();
         }}
         onDropVirion={(type) => {
           for (let i = 0; i < 5; i++) {
             immuneEngineRef.current.spawnVirion(type);
           }
+          telemetryRecorderRef.current.addEvent('Virus Spawn', `5× ${type}`);
+          trackPipetteAction();
         }}
         onActivateCrispr={() => {
           handleSelectSimulationMode('dna_lab');
         }}
-        onSetTonicity={(tonicity) => metabolicSimulatorRef.current.setEnvironmentalTonicity(tonicity)}
-        onUpgradePumps={() => metabolicSimulatorRef.current.upgradeIonPumps(5)}
-        onSetHeatVent={() => metabolicSimulatorRef.current.setTemperature(95)}
+        onSetTonicity={(tonicity) => {
+          metabolicSimulatorRef.current.setEnvironmentalTonicity(tonicity);
+          trackPipetteAction();
+        }}
+        onUpgradePumps={() => {
+          metabolicSimulatorRef.current.upgradeIonPumps(5);
+          trackPipetteAction();
+        }}
+        onSetHeatVent={() => {
+          metabolicSimulatorRef.current.setTemperature(95);
+          trackPipetteAction();
+        }}
         activePumps={metabolicState.activePumps}
         theme={theme}
         isCollapsed={isMobile ? mobileDrawer !== 'pipettes' : desktopPipettesCollapsed}
@@ -491,6 +1157,9 @@ export const App: React.FC = () => {
           foldingStabilityScore: translationResult.foldingStabilityScore
         }}
         isBurst={isBurst}
+        isApoptotic={isApoptotic}
+        onInduceMitosis={() => metabolicSimulatorRef.current.induceMitosis()}
+        onToggleCyclePause={() => metabolicSimulatorRef.current.toggleCyclePaused()}
         theme={theme}
         isCollapsed={isMobile ? mobileDrawer !== 'telemetry' : desktopTelemetryCollapsed}
         onToggleCollapse={(col) => {
@@ -558,6 +1227,99 @@ export const App: React.FC = () => {
 
       {/* BioCraft Pro Subscription & Rewarded Ad Pass Modal */}
       <PaywallModal theme={theme} />
+
+      {/* Post-Mortem Forensic Autopsy Modal */}
+      <AutopsyModal
+        isOpen={isAutopsyOpen}
+        report={autopsyReport}
+        onRevive={handleReset}
+        onClose={() => setIsAutopsyOpen(false)}
+        theme={theme}
+      />
+
+      {/* Bio-Dex Strain Encyclopedia Modal */}
+      <BioDexModal
+        isOpen={isBioDexOpen}
+        onClose={() => setIsBioDexOpen(false)}
+        unlockedMap={unlockedBioDex}
+        theme={theme}
+      />
+
+      {/* Daily Bio-Crisis Challenge Modal */}
+      <DailyChallengeModal
+        isOpen={isDailyModalOpen}
+        onClose={() => setIsDailyModalOpen(false)}
+        scenario={dailyScenario}
+        progress={dailyProgress}
+        lastResult={dailyResult}
+        isChallengeActive={isDailyActive}
+        onStartChallenge={handleStartDailyChallenge}
+        theme={theme}
+      />
+
+      {/* Experiment Time-Lapse Telemetry & Replay Modal */}
+      <TelemetryReplayModal
+        isOpen={isTelemetryOpen}
+        onClose={() => setIsTelemetryOpen(false)}
+        recorder={telemetryRecorderRef.current}
+        theme={theme}
+      />
+
+      {/* Phase 3: 3D Protein Folding & Misfolding Studio */}
+      <ProteinFoldModal
+        isOpen={isProteinFoldOpen}
+        onClose={() => setIsProteinFoldOpen(false)}
+        polypeptide={translationResult.polypeptide}
+        activeGeneId={activeGeneId}
+        liveTemperature={metabolicState.temperature}
+        livePh={metabolicState.intracellularPh}
+        isSickleCell={translationResult.mutationEffects.isSickleCell}
+        isThermostable={translationResult.mutationEffects.isThermostable}
+        theme={theme}
+      />
+
+      {/* Phase 3: Custom CRISPR-Cas9 gRNA Workbench */}
+      <CrisprDesignerModal
+        isOpen={isCrisprModalOpen}
+        onClose={() => setIsCrisprModalOpen(false)}
+        mRnaSequence={mRnaSequence}
+        onExecuteCleavage={handleExecuteCrisprCleavage}
+        theme={theme}
+      />
+
+      {/* Phase 3: Custom Scenario Studio, Lab Codes & Printable Report Export */}
+      <ScenarioStudioModal
+        isOpen={isScenarioStudioOpen}
+        onClose={() => setIsScenarioStudioOpen(false)}
+        initialScenario={activeCustomScenario || DEFAULT_CUSTOM_SCENARIO}
+        onLaunchScenario={handleLaunchCustomScenario}
+        reportData={buildExperimentReport({
+          title: activeCustomScenario?.title || MISSIONS.find((m) => m.id === activeMissionId)?.title || 'BioCraft Cellular Experiment',
+          scenario: activeCustomScenario || DEFAULT_CUSTOM_SCENARIO,
+          metabolic: metabolicState,
+          immune: immuneState,
+          activeGeneId,
+          mRnaSequence,
+          polypeptideChain: translationResult.polypeptide.map((a) => a.code3).join('-'),
+          foldingStability: GeneticsEngine.computeProteinFolding(
+            translationResult.polypeptide,
+            metabolicState.temperature,
+            metabolicState.intracellularPh,
+            translationResult.mutationEffects.isSickleCell,
+            translationResult.mutationEffects.isThermostable
+          ).stability,
+          foldingStatus: GeneticsEngine.computeProteinFolding(
+            translationResult.polypeptide,
+            metabolicState.temperature,
+            metabolicState.intracellularPh,
+            translationResult.mutationEffects.isSickleCell,
+            translationResult.mutationEffects.isThermostable
+          ).status,
+          traitsUnlocked: Object.keys(unlockedBioDex),
+          bioPilotSummary: `${liveDiagnosis.condition} — ${liveDiagnosis.recommendedAction}`
+        })}
+        theme={theme}
+      />
     </div>
   );
 };

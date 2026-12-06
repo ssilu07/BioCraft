@@ -6,12 +6,27 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bio3DRenderer } from '../engine/Bio3DRenderer';
+import { Bio3DRenderer, OpticalFilterMode, SliceAxis } from '../engine/Bio3DRenderer';
 import { CellPhysicsEngine } from '../engine/CellPhysicsEngine';
 import { MetabolicState } from '../engine/MetabolicSimulator';
 import { ImmuneSystemEngine } from '../engine/ImmuneSystemEngine';
+import { BioPilotDiagnosis } from '../engine/BioPilotDiagnostics';
 import { audioSynth } from '../engine/OrganicAudioSynth';
-import { Tag } from 'lucide-react';
+import { hapticFeedback } from '../services/HapticService';
+import {
+  Tag,
+  Sun,
+  Sparkles,
+  Contrast,
+  Scan,
+  Scissors,
+  RotateCcw,
+  Activity,
+  AlertTriangle,
+  ShieldAlert,
+  ChevronDown,
+  X
+} from 'lucide-react';
 import { OrganelleId } from './OrganelleInspectorModal';
 
 interface MicroscopeCanvasProps {
@@ -28,6 +43,18 @@ interface MicroscopeCanvasProps {
   activeMode: string;
   theme: 'dark' | 'light';
   onInspectOrganelle?: (organelleId: OrganelleId) => void;
+  opticalFilter: OpticalFilterMode;
+  onChangeOpticalFilter: (filter: OpticalFilterMode) => void;
+  sliceEnabled: boolean;
+  sliceAxis: SliceAxis;
+  sliceOffset: number;
+  onToggleSlice: () => void;
+  onChangeSliceAxis: (axis: SliceAxis) => void;
+  onChangeSliceOffset: (offset: number) => void;
+  onResetSlice: () => void;
+  diagnosis: BioPilotDiagnosis;
+  bottomOffsetClass?: string;
+  cleavageFlashKey?: number;
 }
 
 export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
@@ -38,12 +65,25 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
   zoomScale,
   activeMode,
   theme,
-  onInspectOrganelle
+  onInspectOrganelle,
+  opticalFilter,
+  onChangeOpticalFilter,
+  sliceEnabled,
+  sliceAxis,
+  sliceOffset,
+  onToggleSlice,
+  onChangeSliceAxis,
+  onChangeSliceOffset,
+  onResetSlice,
+  diagnosis,
+  bottomOffsetClass = 'bottom-16',
+  cleavageFlashKey = 0
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Bio3DRenderer | null>(null);
   const [showCallouts, setShowCallouts] = useState<boolean>(true);
+  const [isBioPilotOpen, setIsBioPilotOpen] = useState<boolean>(false);
   const badgeClickTargetsRef = useRef<Array<{ id: string; x: number; y: number; w: number; h: number }>>([]);
 
   // Initialize 3D Three.js Renderer
@@ -113,6 +153,24 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
       rendererRef.current.setTheme(theme);
     }
   }, [theme]);
+
+  useEffect(() => {
+    if (cleavageFlashKey > 0 && rendererRef.current) {
+      rendererRef.current.triggerCleavageFlash();
+    }
+  }, [cleavageFlashKey]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.setOpticalFilter(opticalFilter);
+    }
+  }, [opticalFilter]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
+      rendererRef.current.setSliceState(sliceEnabled, sliceAxis, sliceOffset);
+    }
+  }, [sliceEnabled, sliceAxis, sliceOffset]);
 
   /**
    * Draws 2D Scientific Overlay:
@@ -248,7 +306,28 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
       ctx.fillStyle = '#ef4444';
       ctx.font = 'bold 15px Inter, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('CRITICAL CELLULAR LYSIS — MEMBRANE RUPTURED', cx, cy - 110);
+      ctx.fillText('CRITICAL CELLULAR LYSIS (NECROSIS) — MEMBRANE RUPTURED', cx, cy - 110);
+    }
+
+    // 4. Render Apoptotic Caspase-Cascade Particles (Only on cellular view)
+    if (physicsEngine.isApoptotic && !isNanoscale && curZoom < 280) {
+      for (const p of physicsEngine.caspaseParticles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.beginPath();
+        ctx.arc(cx + p.x * 0.8, cy + p.y * 0.8, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1.0;
+
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = 'bold 14px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        `PROGRAMMED APOPTOSIS — CASPASE CASCADE (${Math.round(physicsEngine.apoptosisProgress * 100)}%)`,
+        cx,
+        cy - 110
+      );
     }
 
     ctx.restore();
@@ -306,9 +385,78 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
     physicsEngine.handlePointerUp();
   };
 
+  const isDark = theme === 'dark';
+
+  const filterButtons: Array<{
+    id: OpticalFilterMode;
+    label: string;
+    icon: React.ComponentType<{ size?: number; className?: string }>;
+    ringClass: string;
+    activeClass: string;
+  }> = [
+    {
+      id: 'brightfield',
+      label: 'Bright',
+      icon: Sun,
+      ringClass: 'ring-cyan-400/60',
+      activeClass: isDark
+        ? 'bg-cyan-500/25 text-cyan-300 border-cyan-400/60'
+        : 'bg-cyan-600 text-white border-cyan-600'
+    },
+    {
+      id: 'fluorescence',
+      label: 'Fluoro',
+      icon: Sparkles,
+      ringClass: 'ring-emerald-400/70',
+      activeClass: isDark
+        ? 'bg-emerald-500/25 text-emerald-300 border-emerald-400/60'
+        : 'bg-emerald-600 text-white border-emerald-600'
+    },
+    {
+      id: 'phase_contrast',
+      label: 'Phase',
+      icon: Contrast,
+      ringClass: 'ring-sky-400/60',
+      activeClass: isDark
+        ? 'bg-sky-500/25 text-sky-200 border-sky-400/60'
+        : 'bg-slate-700 text-white border-slate-700'
+    },
+    {
+      id: 'sem',
+      label: 'SEM',
+      icon: Scan,
+      ringClass: 'ring-slate-300/60',
+      activeClass: isDark
+        ? 'bg-slate-200/20 text-slate-100 border-slate-300/60'
+        : 'bg-slate-900 text-white border-slate-900'
+    }
+  ];
+
+  const diagSeverityStyles = {
+    optimal: isDark
+      ? 'bg-emerald-950/80 border-emerald-500/40 text-emerald-300'
+      : 'bg-emerald-50/95 border-emerald-500/50 text-emerald-800',
+    warning: isDark
+      ? 'bg-amber-950/85 border-amber-500/50 text-amber-300'
+      : 'bg-amber-50/95 border-amber-500/60 text-amber-800',
+    critical: isDark
+      ? 'bg-rose-950/90 border-rose-500/70 text-rose-300 animate-pulse'
+      : 'bg-rose-50/95 border-rose-500 text-rose-800 animate-pulse'
+  }[diagnosis.severity];
+
+  const DiagIcon =
+    diagnosis.severity === 'critical'
+      ? ShieldAlert
+      : diagnosis.severity === 'warning'
+      ? AlertTriangle
+      : Activity;
+
+  const sliceDepthPercent = Math.round(((1 - sliceOffset) / 2) * 100);
+  const sliceMicrons = (((1 - sliceOffset) / 2) * 18.0).toFixed(1);
+
   return (
     <div className={`relative w-full h-full overflow-hidden select-none transition-colors duration-300 ${
-      theme === 'dark' ? 'bg-[#030712]' : 'bg-[#f8fafc]'
+      isDark ? 'bg-[#030712]' : 'bg-[#f8fafc]'
     }`}>
       {/* 3D WebGL Three.js Container */}
       <div ref={containerRef} className="absolute inset-0 w-full h-full" />
@@ -324,39 +472,255 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
 
       {/* Lens Vignette */}
       <div className={`absolute inset-0 pointer-events-none ${
-        theme === 'dark' ? 'microscope-overlay' : 'opacity-20'
+        isDark ? 'microscope-overlay' : 'opacity-20'
       }`} />
 
-      {/* Floating Center Indicator: Magnification Scale & Annotation Toggle */}
-      <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-        <div className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-mono shadow-lg backdrop-blur-md ${
-          theme === 'dark'
-            ? 'bg-slate-950/85 border-cyan-500/30 text-cyan-400'
-            : 'bg-white/95 border-cyan-600/40 text-cyan-800'
-        }`}>
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
-          <span>{zoomScale.toFixed(0)}× ({zoomScale <= 25 ? 'Macro' : zoomScale <= 280 ? 'Cellular' : 'Nanoscale'})</span>
+      {/* Scanning Electron Microscope (SEM) Scanline & Vignette Overlay */}
+      {opticalFilter === 'sem' && (
+        <div
+          className="absolute inset-0 pointer-events-none z-10 opacity-45"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 3px), radial-gradient(circle at center, transparent 48%, rgba(2,6,23,0.88) 100%)'
+          }}
+        />
+      )}
+
+      {/* Floating Center Indicator: Magnification Scale, Annotation Toggle & BioPilot Pill */}
+      <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 pointer-events-auto max-w-[calc(100vw-24px)]">
+        <div className="flex items-center justify-center flex-nowrap gap-1.5 sm:gap-2">
+          <div className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-mono shadow-lg backdrop-blur-md ${
+            isDark
+              ? 'bg-slate-950/85 border-cyan-500/30 text-cyan-400'
+              : 'bg-white/95 border-cyan-600/40 text-cyan-800'
+          }`}>
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
+            <span>{zoomScale.toFixed(0)}× ({zoomScale <= 25 ? 'Macro' : zoomScale <= 280 ? 'Cellular' : 'Nanoscale'})</span>
+          </div>
+
+          {/* Toggle Callouts Button */}
+          <button
+            onClick={() => {
+              setShowCallouts(!showCallouts);
+              audioSynth.playNucleotideClick('A');
+              hapticFeedback('light');
+            }}
+            title={showCallouts ? 'Hide Organelle Labels' : 'Show Organelle Labels'}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-mono font-bold transition-all shadow-md backdrop-blur-md ${
+              showCallouts
+                ? isDark
+                  ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300'
+                  : 'bg-cyan-100 border-cyan-500 text-cyan-900'
+                : isDark
+                ? 'bg-slate-900/80 border-slate-700 text-slate-400'
+                : 'bg-slate-100 border-slate-300 text-slate-600'
+            }`}
+          >
+            <Tag size={11} />
+            <span className="sm:hidden">{showCallouts ? 'Labels' : 'Hidden'}</span>
+            <span className="hidden sm:inline">{showCallouts ? 'Labels ON' : 'Labels OFF'}</span>
+          </button>
+
+          {/* BioPilot Live Diagnostic Pill */}
+          <button
+            onClick={() => {
+              setIsBioPilotOpen((prev) => !prev);
+              audioSynth.playOpticalClick(0);
+              hapticFeedback('light');
+            }}
+            title="BioPilot Live Diagnostics"
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-mono font-bold transition-all shadow-md backdrop-blur-md ${diagSeverityStyles}`}
+          >
+            <DiagIcon size={12} className="shrink-0" />
+            <span className="truncate max-w-[140px] sm:max-w-none">{diagnosis.shortLabel}</span>
+            <ChevronDown size={11} className={`shrink-0 transition-transform ${isBioPilotOpen ? 'rotate-180' : ''}`} />
+          </button>
         </div>
 
-        {/* Toggle Callouts Button */}
+        {/* Expandable BioPilot Insight Card */}
+        {isBioPilotOpen && (
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className={`w-[290px] sm:w-[360px] p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl text-left transition-all ${
+              isDark
+                ? 'bg-slate-950/95 border-cyan-500/35 text-slate-100'
+                : 'bg-white/95 border-slate-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-1.5">
+                <DiagIcon
+                  size={14}
+                  className={
+                    diagnosis.severity === 'critical'
+                      ? 'text-rose-400'
+                      : diagnosis.severity === 'warning'
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
+                  }
+                />
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-400">
+                  BioPilot Diagnostics
+                </span>
+              </div>
+              <button
+                onClick={() => setIsBioPilotOpen(false)}
+                className="p-0.5 rounded hover:bg-slate-500/20 text-slate-400"
+                aria-label="Close BioPilot Insight"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div className="text-xs sm:text-sm font-bold mb-1">{diagnosis.condition}</div>
+            <p className={`text-[11px] leading-relaxed mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+              {diagnosis.rootCause}
+            </p>
+            <div
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium ${
+                isDark
+                  ? 'bg-cyan-950/40 border-cyan-500/30 text-cyan-300'
+                  : 'bg-cyan-50 border-cyan-200 text-cyan-900'
+              }`}
+            >
+              <span className="font-bold uppercase text-[9px] font-mono mr-1">Action:</span>
+              {diagnosis.recommendedAction}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom-Left: Optical Microscope Filter Pill Bar */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        className={`absolute ${bottomOffsetClass} left-2.5 md:left-[124px] z-25 flex items-center gap-0.5 sm:gap-1 p-1 rounded-2xl border backdrop-blur-md shadow-xl transition-all duration-300 ${
+          isDark
+            ? 'bg-slate-950/85 border-cyan-500/30 text-slate-200'
+            : 'bg-white/95 border-slate-300 text-slate-800'
+        }`}
+      >
+        {filterButtons.map((btn, idx) => {
+          const Icon = btn.icon;
+          const isActive = opticalFilter === btn.id;
+          return (
+            <button
+              key={btn.id}
+              onClick={() => {
+                onChangeOpticalFilter(btn.id);
+                audioSynth.playOpticalClick(idx);
+                hapticFeedback('light');
+              }}
+              title={`${btn.label} Optical Mode`}
+              className={`flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-xl border text-[10px] sm:text-[11px] font-mono font-bold transition-all active:scale-95 ${
+                isActive
+                  ? `${btn.activeClass} ring-2 ${btn.ringClass} shadow-md`
+                  : isDark
+                  ? 'border-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
+            >
+              <Icon size={12} />
+              <span>{btn.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Bottom-Right: Interactive 3D Cross-Section Slicer Control */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+        className={`absolute ${bottomOffsetClass} right-2.5 md:right-[336px] z-25 flex flex-col items-end gap-1.5 transition-all duration-300`}
+      >
+        {sliceEnabled && (
+          <div
+            className={`w-56 sm:w-64 p-2.5 rounded-2xl border backdrop-blur-md shadow-2xl space-y-2 ${
+              isDark
+                ? 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
+                : 'bg-white/95 border-slate-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-400">
+                Microtome Slicer
+              </span>
+              <span className="text-[10px] font-mono font-bold">
+                {sliceDepthPercent}% ({sliceMicrons} μm)
+              </span>
+            </div>
+
+            <input
+              type="range"
+              min={-1}
+              max={1}
+              step={0.02}
+              value={sliceOffset}
+              onPointerDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onChange={(e) => onChangeSliceOffset(parseFloat(e.target.value))}
+              className="w-full accent-cyan-400 cursor-pointer h-1.5 rounded-lg"
+              aria-label="Cell Cross-Section Depth"
+            />
+
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1">
+                {(['x', 'y', 'z'] as SliceAxis[]).map((ax) => (
+                  <button
+                    key={ax}
+                    onClick={() => {
+                      onChangeSliceAxis(ax);
+                      audioSynth.playOpticalClick(1);
+                      hapticFeedback('medium');
+                    }}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold uppercase border transition-all ${
+                      sliceAxis === ax
+                        ? 'bg-cyan-600 border-cyan-400 text-white shadow-sm'
+                        : isDark
+                        ? 'bg-slate-900 border-slate-700 text-slate-400 hover:text-slate-200'
+                        : 'bg-slate-100 border-slate-300 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {ax}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => {
+                  onResetSlice();
+                  audioSynth.playOpticalClick(0);
+                  hapticFeedback('light');
+                }}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-all ${
+                  isDark
+                    ? 'bg-slate-900 border-slate-700 text-slate-300 hover:border-cyan-400'
+                    : 'bg-slate-100 border-slate-300 text-slate-700 hover:border-cyan-600'
+                }`}
+              >
+                <RotateCcw size={10} />
+                <span>Reset</span>
+              </button>
+            </div>
+          </div>
+        )}
+
         <button
           onClick={() => {
-            setShowCallouts(!showCallouts);
-            audioSynth.playNucleotideClick('A');
+            onToggleSlice();
+            audioSynth.playOpticalClick(2);
+            hapticFeedback('light');
           }}
-          title={showCallouts ? 'Hide Organelle Labels' : 'Show Organelle Labels'}
-          className={`flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] sm:text-[11px] font-mono font-bold transition-all shadow-md backdrop-blur-md ${
-            showCallouts
-              ? theme === 'dark'
-                ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300'
-                : 'bg-cyan-100 border-cyan-500 text-cyan-900'
-              : theme === 'dark'
-              ? 'bg-slate-900/80 border-slate-700 text-slate-400'
-              : 'bg-slate-100 border-slate-300 text-slate-600'
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border text-[10px] sm:text-[11px] font-mono font-bold backdrop-blur-md shadow-xl transition-all active:scale-95 ${
+            sliceEnabled
+              ? 'bg-gradient-to-r from-cyan-600 to-teal-600 border-cyan-400 text-white ring-2 ring-cyan-400/50'
+              : isDark
+              ? 'bg-slate-950/85 border-cyan-500/30 text-cyan-300 hover:border-cyan-400/60'
+              : 'bg-white/95 border-slate-300 text-cyan-800 hover:border-cyan-500'
           }`}
+          title="Toggle 3D Cross-Section Slicer"
         >
-          <Tag size={11} />
-          <span>{showCallouts ? 'Labels ON' : 'Labels OFF'}</span>
+          <Scissors size={12} />
+          <span>Slice Cell</span>
         </button>
       </div>
     </div>

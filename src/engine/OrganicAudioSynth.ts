@@ -345,6 +345,117 @@ class OrganicAudioSynth {
       osc.stop(noteTime + 0.52);
     });
   }
+
+  /**
+   * Crisp mechanical-optical turret click when switching microscope filters or slicer axes
+   */
+  public playOpticalClick(pitchOffset: number = 0): void {
+    if (this.isMuted) return;
+    const ctx = this.initContext();
+    if (!ctx || !this.masterGain) return;
+
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+
+    osc.type = 'sine';
+    const startFreq = 1150 + pitchOffset * 160;
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(340, t + 0.035);
+
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1400, t);
+    filter.Q.setValueAtTime(2.2, t);
+
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.18, t + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+
+    osc.start(t);
+    osc.stop(t + 0.05);
+  }
+
+  /**
+   * High-precision laser-snip + molecular chime for Cas9-gRNA DNA cleavage
+   */
+  public playCrisprCleavage(): void {
+    if (this.isMuted) return;
+    const ctx = this.initContext();
+    if (!ctx || !this.masterGain) return;
+
+    const t = ctx.currentTime;
+
+    // Sharp laser snip sweep
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1950, t);
+    osc.frequency.exponentialRampToValueAtTime(220, t + 0.14);
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1200, t);
+    filter.Q.setValueAtTime(3.0, t);
+
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.linearRampToValueAtTime(0.24, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.17);
+
+    // Repair confirmation harmonic
+    const chime = ctx.createOscillator();
+    const chimeGain = ctx.createGain();
+    chime.type = 'sine';
+    chime.frequency.setValueAtTime(880, t + 0.1);
+    chime.frequency.setValueAtTime(1318.5, t + 0.18);
+
+    chimeGain.gain.setValueAtTime(0.001, t + 0.1);
+    chimeGain.gain.linearRampToValueAtTime(0.16, t + 0.12);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.42);
+
+    chime.connect(chimeGain);
+    chimeGain.connect(this.masterGain);
+    chime.start(t + 0.1);
+    chime.stop(t + 0.44);
+  }
+
+  /**
+   * Shimmering cytokine / interferon wave pulse
+   */
+  public playInterferonWave(): void {
+    if (this.isMuted) return;
+    const ctx = this.initContext();
+    if (!ctx || !this.masterGain) return;
+
+    const t = ctx.currentTime;
+    const freqs = [440, 554.37, 659.25];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t + idx * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.25, t + 0.45);
+
+      gain.gain.setValueAtTime(0.001, t + idx * 0.04);
+      gain.gain.linearRampToValueAtTime(0.11, t + idx * 0.04 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.52);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain!);
+      osc.start(t + idx * 0.04);
+      osc.stop(t + 0.55);
+    });
+  }
 }
 
 export const audioSynth = new OrganicAudioSynth();

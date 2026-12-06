@@ -16,6 +16,7 @@ import {
   Crispr3DIcon
 } from './Bio3DIcons';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { hapticFeedback } from '../services/HapticService';
 import { ShieldPlus, Droplets, Flame, ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
 
 interface PipetteToolbarProps {
@@ -59,6 +60,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
   const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
 
   const handleToggle = (nextVal: boolean) => {
+    hapticFeedback('light');
     if (onToggleCollapse) {
       onToggleCollapse(nextVal);
     } else {
@@ -71,6 +73,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
   const triggerAction = (toolName: string, action: () => void) => {
     setActiveTool(toolName);
     audioSynth.playNucleotideClick('A');
+    hapticFeedback('medium');
     action();
     setTimeout(() => setActiveTool(null), 250);
   };
@@ -86,7 +89,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
       )}
 
       <aside
-        className={`absolute top-20 left-3 z-30 transition-all duration-300 ease-in-out ${
+        className={`absolute top-[102px] md:top-20 left-3 z-30 transition-all duration-300 ease-in-out ${
           isCollapsed ? 'translate-x-0' : 'translate-x-0'
         }`}
       >
@@ -111,7 +114,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
         ) : (
           /* Expanded Drawer */
           <div
-            className={`flex flex-col gap-2 p-2 rounded-2xl border backdrop-blur-md shadow-2xl max-h-[calc(100vh-140px)] overflow-y-auto transition-all ${
+            className={`flex flex-col gap-2 p-2 rounded-2xl border backdrop-blur-md shadow-2xl max-h-[calc(100dvh-230px)] md:max-h-[calc(100vh-260px)] overflow-y-auto transition-all ${
               isDark
                 ? 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
                 : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-300'

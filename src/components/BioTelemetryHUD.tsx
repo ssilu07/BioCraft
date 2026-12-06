@@ -19,7 +19,10 @@ import {
   Sparkles,
   ChevronRight,
   ChevronLeft,
-  Activity
+  Activity,
+  Play,
+  Pause,
+  Sparkles as MitosisIcon
 } from 'lucide-react';
 
 interface BioTelemetryHUDProps {
@@ -34,6 +37,9 @@ interface BioTelemetryHUDProps {
     foldingStabilityScore: number;
   };
   isBurst: boolean;
+  isApoptotic?: boolean;
+  onInduceMitosis?: () => void;
+  onToggleCyclePause?: () => void;
   theme: 'dark' | 'light';
   isCollapsed?: boolean;
   onToggleCollapse?: (collapsed: boolean) => void;
@@ -45,6 +51,9 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
   immuneState,
   geneticsInfo,
   isBurst,
+  isApoptotic = false,
+  onInduceMitosis,
+  onToggleCyclePause,
   theme,
   isCollapsed: controlledCollapsed,
   onToggleCollapse,
@@ -101,7 +110,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
         />
       )}
 
-      <aside className="absolute top-20 right-3 z-30 transition-all duration-300 ease-in-out">
+      <aside className="absolute top-[102px] md:top-20 right-3 z-30 transition-all duration-300 ease-in-out">
         {/* Collapsed Compact Pill */}
         {isCollapsed ? (
           <button
@@ -129,7 +138,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
         ) : (
           /* Full Telemetry Drawer */
           <div
-            className={`max-w-[calc(100vw-28px)] w-72 sm:w-80 max-h-[calc(100vh-140px)] overflow-y-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-3 text-xs transition-all ${
+            className={`max-w-[calc(100vw-24px)] w-72 sm:w-80 max-h-[calc(100dvh-230px)] md:max-h-[calc(100vh-260px)] overflow-y-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-3 text-xs transition-all ${
               isDark
                 ? 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
                 : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-300'
@@ -155,15 +164,112 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
               </button>
             </div>
 
-          {/* Lysis Alert */}
+          {/* Lysis / Apoptosis Alert */}
           {isBurst && (
             <div className="p-2 rounded-xl bg-red-950/80 border border-red-500/60 flex items-center gap-2 text-red-200">
               <AlertTriangle size={16} className="text-red-400 shrink-0 animate-bounce" />
               <div className="text-[10px] font-bold">
-                MEMBRANE RUPTURED (LYSIS)
+                MEMBRANE RUPTURED (NECROSIS)
               </div>
             </div>
           )}
+
+          {isApoptotic && !isBurst && (
+            <div className="p-2 rounded-xl bg-purple-950/80 border border-amber-400/60 flex items-center gap-2 text-amber-200">
+              <AlertTriangle size={16} className="text-amber-400 shrink-0 animate-pulse" />
+              <div className="text-[10px] font-bold">
+                PROGRAMMED APOPTOSIS (CASPASE CASCADE)
+              </div>
+            </div>
+          )}
+
+          {/* 0. Cell Cycle Ring Indicator & Mitosis Controls */}
+          <div
+            className={`p-2.5 rounded-xl border flex items-center gap-3 ${
+              isDark
+                ? 'bg-slate-900/65 border-cyan-500/30'
+                : 'bg-cyan-50/60 border-cyan-300'
+            }`}
+          >
+            {/* Circular Progress Ring */}
+            <div className="relative w-12 h-12 shrink-0 flex items-center justify-center">
+              <svg className="w-12 h-12 -rotate-90" viewBox="0 0 48 48">
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="19"
+                  fill="none"
+                  stroke={isDark ? 'rgba(30,41,59,0.9)' : 'rgba(203,213,225,0.8)'}
+                  strokeWidth="4.5"
+                />
+                <circle
+                  cx="24"
+                  cy="24"
+                  r="19"
+                  fill="none"
+                  stroke={
+                    metabolicState.cellCyclePhase === 'M' || metabolicState.cellCyclePhase === 'Cytokinesis'
+                      ? '#84cc16'
+                      : '#06b6d4'
+                  }
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeDasharray={2 * Math.PI * 19}
+                  strokeDashoffset={
+                    2 * Math.PI * 19 * (1 - Math.min(100, Math.max(0, metabolicState.cycleProgress)) / 100)
+                  }
+                  className="transition-all duration-200"
+                />
+              </svg>
+              <span className="absolute text-[10px] font-mono font-black">
+                {metabolicState.cellCyclePhase === 'Cytokinesis' ? 'CYTO' : metabolicState.cellCyclePhase}
+              </span>
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">
+                  Cell Cycle
+                </span>
+                <span className="text-[10px] font-mono font-bold text-lime-400">
+                  {metabolicState.divisionsCount} Div{metabolicState.divisionsCount === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="text-[9.5px] font-mono text-slate-400 mt-0.5">
+                {metabolicState.cycleProgress.toFixed(0)}% ·{' '}
+                {metabolicState.isCyclePaused ? 'Paused' : 'Active'}
+              </div>
+              <div className="flex items-center gap-1.5 mt-1.5">
+                {onInduceMitosis && (
+                  <button
+                    onClick={() => {
+                      onInduceMitosis();
+                      audioSynth.playNucleotideClick('G');
+                    }}
+                    disabled={isBurst || isApoptotic}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-lime-500/20 hover:bg-lime-500/30 border border-lime-400/40 text-lime-300 text-[9.5px] font-bold disabled:opacity-40 transition-all"
+                    title="Apply Growth Factor to induce Mitosis"
+                  >
+                    <MitosisIcon size={10} />
+                    Mitosis
+                  </button>
+                )}
+                {onToggleCyclePause && (
+                  <button
+                    onClick={onToggleCyclePause}
+                    className={`p-1 rounded-lg border text-[9.5px] transition-all ${
+                      isDark
+                        ? 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                        : 'bg-white border-slate-300 text-slate-700'
+                    }`}
+                    title={metabolicState.isCyclePaused ? 'Resume Cell Cycle' : 'Pause Cell Cycle'}
+                  >
+                    {metabolicState.isCyclePaused ? <Play size={10} /> : <Pause size={10} />}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
 
           {/* 1. ATP Reserves & F0/F1 Turbine */}
           <div

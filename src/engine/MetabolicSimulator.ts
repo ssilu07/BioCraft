@@ -9,6 +9,9 @@
  * - Active Na+/K+ ATPase Pump Osmotic Load
  */
 
+export type CellCyclePhase = 'G1' | 'S' | 'G2' | 'M' | 'Cytokinesis';
+export type CellDeathMode = 'none' | 'necrosis' | 'apoptosis';
+
 export interface MetabolicState {
   glucose: number; // 0 to 200 (normal: 80 - 120)
   oxygen: number;  // 0 to 100% (normal: 75 - 95%)
@@ -26,6 +29,13 @@ export interface MetabolicState {
   toxinLevel: number;      // respiratory chain inhibitors (e.g., cyanide / oligomycin)
   activePumps: number;     // Na+/K+ ATPase pumps active
   efficiency: number;      // mitochondrial coupling efficiency
+  cellCyclePhase: CellCyclePhase;
+  cycleProgress: number;   // 0 to 100%
+  divisionsCount: number;
+  isCyclePaused: boolean;
+  growthFactorBoost: number; // 0 to 10s remaining manual boost
+  dnaDamage: number;       // 0 to 100% cumulative stress/damage
+  deathMode: CellDeathMode;
 }
 
 export class MetabolicSimulator {
@@ -49,7 +59,14 @@ export class MetabolicSimulator {
       temperature: 37.0,
       toxinLevel: 0.0,
       activePumps: 10,
-      efficiency: 0.92
+      efficiency: 0.92,
+      cellCyclePhase: 'G1',
+      cycleProgress: 0,
+      divisionsCount: 0,
+      isCyclePaused: false,
+      growthFactorBoost: 0,
+      dnaDamage: 0,
+      deathMode: 'none'
     };
   }
 
@@ -75,6 +92,13 @@ export class MetabolicSimulator {
       toxinLevel: 0.0,
       activePumps: 10,
       efficiency: 0.92,
+      cellCyclePhase: 'G1',
+      cycleProgress: 0,
+      divisionsCount: 0,
+      isCyclePaused: false,
+      growthFactorBoost: 0,
+      dnaDamage: 0,
+      deathMode: 'none',
       ...customState
     };
   }
@@ -90,8 +114,15 @@ export class MetabolicSimulator {
     dt: number,
     speedMultiplier: number = 1.0,
     isFlagellinActive: boolean = false,
-    isThermostable: boolean = false
-  ): { atpProduced: number; atpConsumed: number; wasLysisInduced: boolean } {
+    isThermostable: boolean = false,
+    viralLoadInternal: number = 0
+  ): {
+    atpProduced: number;
+    atpConsumed: number;
+    wasLysisInduced: boolean;
+    didCompleteMitosis: boolean;
+    shouldTriggerApoptosis: boolean;
+  } {
     const effectiveDt = dt * speedMultiplier;
     this.tickCounter++;
 
@@ -208,10 +239,75 @@ export class MetabolicSimulator {
     // Check for catastrophic cytolysis condition
     const wasLysisInduced = this.state.osmoticPressure > 425.0 || this.state.intracellularPh < 6.35;
 
+    // 8. Cell Cycle Progression (G1 -> S -> G2 -> M -> Cytokinesis)
+    let didCompleteMitosis = false;
+    if (this.state.deathMode === 'none' && !this.state.isCyclePaused) {
+      const isHomeostatic =
+        this.state.atp >= 85 &&
+        this.state.oxygen >= 40 &&
+        this.state.intracellularPh >= 7.25 &&
+        this.state.intracellularPh <= 7.50 &&
+        viralLoadInternal < 15;
+
+      let progressRate = 0;
+      if (this.state.growthFactorBoost > 0) {
+        this.state.growthFactorBoost = Math.max(0, this.state.growthFactorBoost - effectiveDt);
+        if (this.state.atp >= 50) {
+          progressRate = 11.0;
+        }
+      } else if (isHomeostatic) {
+        progressRate = 4.0;
+      }
+
+      if (progressRate > 0) {
+        this.state.cycleProgress += progressRate * effectiveDt;
+        if (this.state.cycleProgress >= 100) {
+          this.state.cycleProgress = 0;
+          this.state.cellCyclePhase = 'G1';
+          this.state.divisionsCount += 1;
+          this.state.atp = Math.max(40, this.state.atp - 12);
+          didCompleteMitosis = true;
+        } else if (this.state.cycleProgress >= 93) {
+          this.state.cellCyclePhase = 'Cytokinesis';
+        } else if (this.state.cycleProgress >= 82) {
+          this.state.cellCyclePhase = 'M';
+        } else if (this.state.cycleProgress >= 65) {
+          this.state.cellCyclePhase = 'G2';
+        } else if (this.state.cycleProgress >= 35) {
+          this.state.cellCyclePhase = 'S';
+        } else {
+          this.state.cellCyclePhase = 'G1';
+        }
+      }
+    }
+
+    // 9. DNA Damage & Programmed Apoptosis Cascade
+    let shouldTriggerApoptosis = false;
+    if (this.state.deathMode === 'none') {
+      const hasSevereStress =
+        this.state.toxinLevel > 22 ||
+        this.state.intracellularPh < 7.05 ||
+        viralLoadInternal >= 35 ||
+        (this.state.temperature > 48 && !isThermostable);
+
+      if (hasSevereStress) {
+        this.state.dnaDamage = Math.min(100, this.state.dnaDamage + 12.5 * effectiveDt);
+      } else {
+        this.state.dnaDamage = Math.max(0, this.state.dnaDamage - 4.0 * effectiveDt);
+      }
+
+      if (this.state.dnaDamage >= 100) {
+        this.state.deathMode = 'apoptosis';
+        shouldTriggerApoptosis = true;
+      }
+    }
+
     return {
       atpProduced,
       atpConsumed,
-      wasLysisInduced
+      wasLysisInduced,
+      didCompleteMitosis,
+      shouldTriggerApoptosis
     };
   }
 
@@ -248,5 +344,32 @@ export class MetabolicSimulator {
 
   public setTemperature(tempCelsius: number): void {
     this.state.temperature = tempCelsius;
+  }
+
+  public induceMitosis(): void {
+    if (this.state.deathMode !== 'none') return;
+    this.state.isCyclePaused = false;
+    this.state.growthFactorBoost = 8.0;
+    if (this.state.cycleProgress < 65) {
+      this.state.cycleProgress = 68;
+      this.state.cellCyclePhase = 'G2';
+    }
+  }
+
+  public toggleCyclePaused(): void {
+    this.state.isCyclePaused = !this.state.isCyclePaused;
+  }
+
+  public triggerApoptosis(): void {
+    if (this.state.deathMode === 'none') {
+      this.state.dnaDamage = 100;
+      this.state.deathMode = 'apoptosis';
+    }
+  }
+
+  public markNecrosis(): void {
+    if (this.state.deathMode === 'none') {
+      this.state.deathMode = 'necrosis';
+    }
   }
 }

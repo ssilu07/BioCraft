@@ -9,7 +9,76 @@
  * - Cellular Immunity: Phagocytic Macrophages with dynamic Pseudopodia & Acid Hydrolase Digestion
  */
 
+import { CellPhysicsEngine } from './CellPhysicsEngine';
+
 export type PathogenType = 'bacteriophage' | 'coronavirus';
+
+export interface TissueCell {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  radius: number;
+  health: number;
+  viralLoad: number;
+  interferonLevel: number;
+  status: 'healthy' | 'infected' | 'critical' | 'cleared';
+  isCleared: boolean;
+  cytokineCooldown: number;
+}
+
+export interface CytokineSignal {
+  id: string;
+  originX: number;
+  originY: number;
+  originZ: number;
+  radius: number;
+  maxRadius: number;
+  intensity: number;
+  kind: 'distress' | 'interferon';
+}
+
+export interface TissueDefender {
+  id: string;
+  role: 'macrophage' | 't_cell';
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  radius: number;
+  engulfedCount: number;
+  lungePhase: number;
+}
+
+export interface TissueVirion {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  isEngulfed: boolean;
+}
+
+export interface TissueState {
+  cells: TissueCell[];
+  links: Array<[number, number, number]>;
+  cytokineSignals: CytokineSignal[];
+  defenders: TissueDefender[];
+  virions: TissueVirion[];
+  healthyCount: number;
+  infectedCount: number;
+  clearedCount: number;
+  activeMacrophages: number;
+  tissueIntegrity: number;
+  interferonTimer: number;
+}
 
 export interface Virion {
   id: string;
@@ -66,6 +135,7 @@ export interface ImmuneState {
 
 export class ImmuneSystemEngine {
   public state: ImmuneState;
+  public tissueState: TissueState;
   private idCounter: number = 0;
 
   constructor() {
@@ -81,9 +151,24 @@ export class ImmuneSystemEngine {
       isHostHijacked: false
     };
 
+    this.tissueState = {
+      cells: [],
+      links: [],
+      cytokineSignals: [],
+      defenders: [],
+      virions: [],
+      healthyCount: 0,
+      infectedCount: 0,
+      clearedCount: 0,
+      activeMacrophages: 0,
+      tissueIntegrity: 100,
+      interferonTimer: 0
+    };
+
     // Spawn 2 initial sentinel macrophages
     this.spawnMacrophage(-280, -180);
     this.spawnMacrophage(280, 200);
+    this.initTissueCluster(16);
   }
 
   public reset(): void {
@@ -413,5 +498,385 @@ export class ImmuneSystemEngine {
     }
     this.state.totalVirusesEngulfed += Math.min(5, this.state.virionsExtracellular.length);
     this.state.virionsExtracellular = this.state.virionsExtracellular.slice(5);
+  }
+
+  /**
+   * Initializes an organic 12-20 cell micro-tissue with gap-junction spring links
+   * and sentinel Macrophages + Cytotoxic T-Cells.
+   */
+  public initTissueCluster(cellCount: number = 16): void {
+    const cells: TissueCell[] = [];
+    const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+    for (let i = 0; i < cellCount; i++) {
+      const r = i === 0 ? 0 : 72 * Math.sqrt(i / cellCount) * 2.15;
+      const theta = i * goldenAngle;
+      const zJitter = (Math.sin(i * 1.7) * 24);
+      cells.push({
+        id: this.nextId('tcell'),
+        x: Math.cos(theta) * r,
+        y: Math.sin(theta) * r,
+        z: zJitter,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        radius: 34 + (i % 3) * 3,
+        health: 100,
+        viralLoad: 0,
+        interferonLevel: 0,
+        status: 'healthy',
+        isCleared: false,
+        cytokineCooldown: 0
+      });
+    }
+
+    // Build gap-junction spring links between nearby neighbor cells
+    const links: Array<[number, number, number]> = [];
+    for (let i = 0; i < cells.length; i++) {
+      for (let j = i + 1; j < cells.length; j++) {
+        const dist = Math.hypot(
+          cells[j].x - cells[i].x,
+          cells[j].y - cells[i].y,
+          cells[j].z - cells[i].z
+        );
+        if (dist < 125) {
+          links.push([i, j, Math.max(82, dist)]);
+        }
+      }
+    }
+
+    this.tissueState = {
+      cells,
+      links,
+      cytokineSignals: [],
+      defenders: [],
+      virions: [],
+      healthyCount: cellCount,
+      infectedCount: 0,
+      clearedCount: 0,
+      activeMacrophages: 0,
+      tissueIntegrity: 100,
+      interferonTimer: 0
+    };
+
+    this.deployTissueMacrophages(3);
+  }
+
+  public resetTissue(): void {
+    this.initTissueCluster(16);
+  }
+
+  public deployTissueMacrophages(count: number = 2): void {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 210 + Math.random() * 50;
+      const role: 'macrophage' | 't_cell' = i % 3 === 2 ? 't_cell' : 'macrophage';
+      this.tissueState.defenders.push({
+        id: this.nextId(role === 'macrophage' ? 'tmacro' : 'ttcell'),
+        role,
+        x: Math.cos(angle) * dist,
+        y: Math.sin(angle) * dist,
+        z: (Math.random() - 0.5) * 40,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        radius: role === 'macrophage' ? 22 : 14,
+        engulfedCount: 0,
+        lungePhase: Math.random() * Math.PI * 2
+      });
+    }
+    this.tissueState.activeMacrophages = this.tissueState.defenders.length;
+  }
+
+  public triggerInterferonWave(): void {
+    this.tissueState.interferonTimer = 8.0;
+    for (const cell of this.tissueState.cells) {
+      if (!cell.isCleared) {
+        cell.interferonLevel = 1.0;
+      }
+    }
+    this.tissueState.cytokineSignals.push({
+      id: this.nextId('ifn'),
+      originX: 0,
+      originY: 0,
+      originZ: 0,
+      radius: 15,
+      maxRadius: 320,
+      intensity: 1.0,
+      kind: 'interferon'
+    });
+  }
+
+  public dropPathogenOutbreak(regionX?: number, regionY?: number, count: number = 12): void {
+    const cx = regionX ?? (Math.random() - 0.5) * 160;
+    const cy = regionY ?? (Math.random() - 0.5) * 140;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 48;
+      this.tissueState.virions.push({
+        id: this.nextId('tvir'),
+        x: cx + Math.cos(a) * r,
+        y: cy + Math.sin(a) * r,
+        z: (Math.random() - 0.5) * 35,
+        vx: (Math.random() - 0.5) * 35,
+        vy: (Math.random() - 0.5) * 35,
+        vz: (Math.random() - 0.5) * 15,
+        isEngulfed: false
+      });
+    }
+  }
+
+  /**
+   * Advances Multi-Cell Tissue Ecology, Paracrine Cytokine Signaling,
+   * and Autonomous Macrophage/T-Cell Chemotaxis AI.
+   */
+  public updateTissueSwarm(
+    dt: number,
+    oxygenLevel: number = 85,
+    speedMultiplier: number = 1.0
+  ): { engulfedCount: number; clearedCellsCount: number } {
+    const effectiveDt = dt * speedMultiplier;
+    let engulfedCount = 0;
+    let clearedCellsCount = 0;
+
+    // 1. Soft-body spring spacing for living cells
+    CellPhysicsEngine.stepTissueCluster(this.tissueState.cells, this.tissueState.links, effectiveDt);
+
+    if (this.tissueState.interferonTimer > 0) {
+      this.tissueState.interferonTimer = Math.max(0, this.tissueState.interferonTimer - effectiveDt);
+    }
+
+    const isHypoxic = oxygenLevel < 35;
+
+    // 2. Update tissue cells: viral replication, hypoxic stress, paracrine cytokine emission
+    for (const cell of this.tissueState.cells) {
+      if (cell.isCleared) continue;
+
+      cell.interferonLevel = Math.max(0, cell.interferonLevel - effectiveDt * 0.08);
+      cell.cytokineCooldown = Math.max(0, cell.cytokineCooldown - effectiveDt);
+
+      const interferonDamp = 1.0 - cell.interferonLevel * 0.72;
+
+      if (cell.viralLoad > 0) {
+        cell.viralLoad = Math.min(100, cell.viralLoad + effectiveDt * 5.2 * interferonDamp);
+        cell.health = Math.max(0, cell.health - effectiveDt * (cell.viralLoad * 0.085));
+      } else if (isHypoxic) {
+        cell.health = Math.max(15, cell.health - effectiveDt * 2.2);
+      } else {
+        cell.health = Math.min(100, cell.health + effectiveDt * 1.4);
+      }
+
+      if (cell.viralLoad >= 60 || cell.health <= 25) {
+        cell.status = 'critical';
+      } else if (cell.viralLoad > 3) {
+        cell.status = 'infected';
+      } else {
+        cell.status = 'healthy';
+      }
+
+      // Emit paracrine cytokine distress rings when infected or hypoxic
+      if ((cell.viralLoad > 8 || isHypoxic) && cell.cytokineCooldown <= 0) {
+        cell.cytokineCooldown = cell.status === 'critical' ? 1.4 : 2.5;
+        this.tissueState.cytokineSignals.push({
+          id: this.nextId('cyto'),
+          originX: cell.x,
+          originY: cell.y,
+          originZ: cell.z,
+          radius: cell.radius * 0.8,
+          maxRadius: 195,
+          intensity: cell.status === 'critical' ? 1.0 : 0.65,
+          kind: 'distress'
+        });
+
+        // Paracrine alert boosts neighbor interferon slightly
+        for (const other of this.tissueState.cells) {
+          if (other.id !== cell.id && !other.isCleared) {
+            const d = Math.hypot(other.x - cell.x, other.y - cell.y, other.z - cell.z);
+            if (d < 130) {
+              other.interferonLevel = Math.min(0.6, other.interferonLevel + 0.12);
+            }
+          }
+        }
+      }
+
+      // Lysis burst if cell dies from unchecked viral load
+      if (cell.health <= 0 && !cell.isCleared) {
+        cell.isCleared = true;
+        cell.status = 'cleared';
+        clearedCellsCount++;
+        this.dropPathogenOutbreak(cell.x, cell.y, 6);
+      }
+    }
+
+    // 3. Expand & fade cytokine wave rings
+    for (let i = this.tissueState.cytokineSignals.length - 1; i >= 0; i--) {
+      const sig = this.tissueState.cytokineSignals[i];
+      sig.radius += effectiveDt * (sig.kind === 'interferon' ? 160 : 95);
+      sig.intensity = Math.max(0, 1 - sig.radius / sig.maxRadius);
+      if (sig.radius >= sig.maxRadius) {
+        this.tissueState.cytokineSignals.splice(i, 1);
+      }
+    }
+
+    // 4. Extracellular virion chemotaxis toward nearest living cell
+    for (const v of this.tissueState.virions) {
+      if (v.isEngulfed) continue;
+
+      let targetCell: TissueCell | null = null;
+      let minDist = Infinity;
+      for (const cell of this.tissueState.cells) {
+        if (cell.isCleared) continue;
+        const d = Math.hypot(cell.x - v.x, cell.y - v.y, cell.z - v.z);
+        if (d < minDist) {
+          minDist = d;
+          targetCell = cell;
+        }
+      }
+
+      if (targetCell) {
+        const dx = targetCell.x - v.x;
+        const dy = targetCell.y - v.y;
+        const dz = targetCell.z - v.z;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        v.vx += (dx / d) * 32 * effectiveDt;
+        v.vy += (dy / d) * 32 * effectiveDt;
+        v.vz += (dz / d) * 20 * effectiveDt;
+
+        if (d < targetCell.radius + 4) {
+          v.isEngulfed = true;
+          const resistance = 1.0 - targetCell.interferonLevel * 0.65;
+          targetCell.viralLoad = Math.min(100, targetCell.viralLoad + 14 * resistance);
+        }
+      }
+
+      v.vx *= 0.97;
+      v.vy *= 0.97;
+      v.vz *= 0.97;
+      v.x += v.vx * effectiveDt;
+      v.y += v.vy * effectiveDt;
+      v.z += v.vz * effectiveDt;
+    }
+
+    // 5. Autonomous Macrophage & Cytotoxic T-Cell Chemotaxis AI
+    const speedBoost = this.tissueState.interferonTimer > 0 ? 1.4 : 1.0;
+    for (const def of this.tissueState.defenders) {
+      def.lungePhase += effectiveDt * 5.0;
+
+      // Priority 1: nearest extracellular virion
+      let targetX = 0;
+      let targetY = 0;
+      let targetZ = 0;
+      let hasTarget = false;
+      let bestScore = Infinity;
+      let targetVirion: TissueVirion | null = null;
+      let targetCriticalCell: TissueCell | null = null;
+
+      for (const v of this.tissueState.virions) {
+        if (v.isEngulfed) continue;
+        const d = Math.hypot(v.x - def.x, v.y - def.y, v.z - def.z);
+        if (d < bestScore) {
+          bestScore = d;
+          targetX = v.x;
+          targetY = v.y;
+          targetZ = v.z;
+          targetVirion = v;
+          targetCriticalCell = null;
+          hasTarget = true;
+        }
+      }
+
+      // Priority 2: cytokine distress gradient / critical infected cell
+      if (!targetVirion || def.role === 't_cell') {
+        for (const cell of this.tissueState.cells) {
+          if (cell.isCleared) continue;
+          if (cell.status === 'critical' || (def.role === 't_cell' && cell.status === 'infected')) {
+            const d = Math.hypot(cell.x - def.x, cell.y - def.y, cell.z - def.z);
+            const weighted = d * (cell.status === 'critical' ? 0.65 : 1.1);
+            if (weighted < bestScore) {
+              bestScore = weighted;
+              targetX = cell.x;
+              targetY = cell.y;
+              targetZ = cell.z;
+              targetCriticalCell = cell;
+              targetVirion = null;
+              hasTarget = true;
+            }
+          }
+        }
+      }
+
+      if (hasTarget) {
+        const dx = targetX - def.x;
+        const dy = targetY - def.y;
+        const dz = targetZ - def.z;
+        const d = Math.hypot(dx, dy, dz) || 1;
+        const maxSpeed = (def.role === 't_cell' ? 92 : 68) * speedBoost;
+        def.vx = (dx / d) * maxSpeed;
+        def.vy = (dy / d) * maxSpeed;
+        def.vz = (dz / d) * maxSpeed * 0.7;
+
+        // Phagocytosis of extracellular virion
+        if (targetVirion && d < def.radius + 10) {
+          targetVirion.isEngulfed = true;
+          def.engulfedCount++;
+          engulfedCount++;
+        }
+
+        // Cytotoxic clearance / macrophage debridement of critical cell
+        if (targetCriticalCell && d < def.radius + targetCriticalCell.radius + 6) {
+          if (def.role === 't_cell') {
+            // T-Cell induces clean apoptosis on critical cell to halt spread
+            targetCriticalCell.isCleared = true;
+            targetCriticalCell.status = 'cleared';
+            targetCriticalCell.viralLoad = 0;
+            clearedCellsCount++;
+            def.engulfedCount++;
+          } else {
+            // Macrophage scrubs viral load from infected cell
+            targetCriticalCell.viralLoad = Math.max(0, targetCriticalCell.viralLoad - 32 * effectiveDt);
+            targetCriticalCell.health = Math.min(100, targetCriticalCell.health + 8 * effectiveDt);
+          }
+        }
+      } else {
+        // Gentle orbital patrol around tissue cluster
+        const patrolAngle = Math.atan2(def.y, def.x) + effectiveDt * 0.6;
+        const patrolR = 135;
+        def.vx = (Math.cos(patrolAngle) * patrolR - def.x) * 0.8;
+        def.vy = (Math.sin(patrolAngle) * patrolR - def.y) * 0.8;
+        def.vz = -def.z * 0.5;
+      }
+
+      def.x += def.vx * effectiveDt;
+      def.y += def.vy * effectiveDt;
+      def.z += def.vz * effectiveDt;
+    }
+
+    this.tissueState.virions = this.tissueState.virions.filter(v => !v.isEngulfed);
+
+    // 6. Recompute tissue summary metrics
+    let healthy = 0;
+    let infected = 0;
+    let cleared = 0;
+    let healthSum = 0;
+    for (const c of this.tissueState.cells) {
+      if (c.isCleared) {
+        cleared++;
+      } else if (c.status === 'infected' || c.status === 'critical') {
+        infected++;
+        healthSum += c.health;
+      } else {
+        healthy++;
+        healthSum += c.health;
+      }
+    }
+
+    const total = Math.max(1, this.tissueState.cells.length);
+    this.tissueState.healthyCount = healthy;
+    this.tissueState.infectedCount = infected;
+    this.tissueState.clearedCount = cleared;
+    this.tissueState.activeMacrophages = this.tissueState.defenders.length;
+    this.tissueState.tissueIntegrity = Math.round(healthSum / total);
+
+    return { engulfedCount, clearedCellsCount };
   }
 }

@@ -8,6 +8,7 @@
  */
 
 import React, { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import {
   GeneticsEngine,
   PRESET_GENES,
@@ -16,6 +17,7 @@ import {
   AminoAcidInfo
 } from '../engine/GeneticsTranslator';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { hapticFeedback } from '../services/HapticService';
 import { Dna3DIcon } from './Bio3DIcons';
 import { Scissors, Plus, Trash2, RotateCcw, ChevronUp, ChevronDown, Dna, Lock } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
@@ -60,6 +62,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
 
   const handleToggleExpand = (nextVal: boolean) => {
+    hapticFeedback('light');
     if (onToggleExpanded) {
       onToggleExpanded(nextVal);
     } else {
@@ -78,6 +81,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
   const handleBaseClick = (charIndex: number, newBase: NucleotideRNA) => {
     audioSynth.playNucleotideClick(newBase);
+    hapticFeedback(mutationType === 'delete' ? 'heavy' : 'light');
     const chars = mRnaSequence.split('');
 
     if (mutationType === 'substitute') {
@@ -100,37 +104,40 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
   const activeGene = PRESET_GENES.find(g => g.id === activeGeneId) || PRESET_GENES[0];
 
+  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
+
   return (
     <footer
-      className={`absolute ${hasProAccess ? 'bottom-3' : 'bottom-14'} left-3 right-3 z-30 transition-all duration-300 rounded-2xl border p-2.5 sm:p-3 shadow-2xl backdrop-blur-md ${
+      className={`absolute ${isNativeBannerActive ? 'bottom-14' : 'bottom-2.5 sm:bottom-3'} left-2.5 right-2.5 sm:left-3 sm:right-3 z-30 transition-all duration-300 rounded-2xl border p-2 sm:p-3 shadow-2xl backdrop-blur-md ${
         isDark
           ? 'bg-slate-950/85 border-cyan-500/30 text-slate-100'
           : 'bg-white/95 border-slate-300 text-slate-900'
       }`}
     >
       {/* Header Bar with Toggle */}
-      <div className="flex items-center justify-between gap-2 flex-wrap pb-1">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-1.5 sm:gap-2 pb-1">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
           <button
             onClick={() => {
               handleToggleExpand(!isExpanded);
               audioSynth.playNucleotideClick('G');
             }}
-            className="flex items-center gap-1.5 p-1 rounded-lg hover:bg-slate-500/20 text-cyan-500 transition-all active:scale-95"
+            className="flex items-center gap-1 p-1 rounded-lg hover:bg-slate-500/20 text-cyan-500 transition-all active:scale-95 shrink-0"
             title={isExpanded ? 'Minimize Ribbon' : 'Expand Ribbon'}
           >
             {isExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-            <Dna size={16} />
+            <Dna size={15} />
           </button>
 
-          <span className={`font-mono text-xs font-bold uppercase tracking-wide ${
+          <span className={`font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wide whitespace-nowrap shrink-0 ${
             isDark ? 'text-cyan-400' : 'text-cyan-800'
           }`}>
-            DNA / mRNA Tape:
+            <span className="sm:hidden">DNA:</span>
+            <span className="hidden sm:inline">DNA / mRNA Tape:</span>
           </span>
 
           {/* Gene Presets */}
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex items-center gap-1 overflow-x-auto min-w-0">
             {PRESET_GENES.map(gene => {
               const isLocked = !FREE_TIER_LIMITS.FREE_GENE_IDS.includes(gene.id) && !hasProAccess;
               return (
@@ -140,7 +147,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
                     onSelectGene(gene.id);
                     audioSynth.playNucleotideClick('G');
                   }}
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${
+                  className={`flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-lg text-[10px] sm:text-[11px] font-semibold transition-all whitespace-nowrap shrink-0 ${
                     activeGeneId === gene.id
                       ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md'
                       : isDark

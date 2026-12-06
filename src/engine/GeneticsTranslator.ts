@@ -319,4 +319,281 @@ export class GeneticsEngine {
     }
     return grouped.join(' ');
   }
+
+  /**
+   * Computes procedural 3D protein backbone conformation, secondary structure
+   * (Alpha-Helix, Beta-Sheet, Coil), folding stability, and denaturation/aggregation.
+   */
+  public static computeProteinFolding(
+    polypeptide: AminoAcidInfo[],
+    temperature: number = 37,
+    ph: number = 7.35,
+    isSickleCell: boolean = false,
+    isThermostable: boolean = false
+  ): {
+    stability: number;
+    hydrophobicityIndex: number;
+    status: 'Native Fold' | 'Misfolded / Aggregating' | 'Denatured';
+    backbonePoints: Array<{
+      x: number;
+      y: number;
+      z: number;
+      aa: AminoAcidInfo;
+      structure: 'helix' | 'sheet' | 'coil';
+      colorGroup: 'hydrophobic' | 'polar' | 'charged';
+    }>;
+    aggregationChains: Array<Array<{ x: number; y: number; z: number }>>;
+  } {
+    const chain = polypeptide.length > 0
+      ? polypeptide
+      : [AMINO_ACID_MAP.Met, AMINO_ACID_MAP.Ala, AMINO_ACID_MAP.Gly, AMINO_ACID_MAP.Ser, AMINO_ACID_MAP.Leu, AMINO_ACID_MAP.Glu];
+
+    // Calculate hydrophobicity index
+    const hydroSum = chain.reduce((acc, aa) => acc + aa.hydrophobicity, 0);
+    const hydrophobicityIndex = Number((hydroSum / chain.length).toFixed(2));
+
+    // Thermal & pH denaturation penalties
+    const thermalThreshold = isThermostable ? 98 : 45;
+    const tempPenalty = temperature > thermalThreshold ? Math.min(75, (temperature - thermalThreshold) * 2.4) : 0;
+    const phPenalty = ph < 7.1 ? Math.min(60, (7.1 - ph) * 85) : ph > 7.8 ? Math.min(40, (ph - 7.8) * 50) : 0;
+    const sicklePenalty = isSickleCell ? 32 : 0;
+    const lengthBonus = Math.min(20, chain.length * 1.8);
+
+    const rawStability = 82 + lengthBonus - tempPenalty - phPenalty - sicklePenalty;
+    const stability = Math.max(0, Math.min(100, Math.round(rawStability)));
+
+    const isDenatured = tempPenalty > 18 || phPenalty > 18 || stability < 40;
+    const status: 'Native Fold' | 'Misfolded / Aggregating' | 'Denatured' = isDenatured
+      ? 'Denatured'
+      : isSickleCell
+      ? 'Misfolded / Aggregating'
+      : 'Native Fold';
+
+    const unravelFactor = isDenatured ? Math.min(1, (100 - stability) / 65) : 0;
+
+    const backbonePoints = chain.map((aa, i) => {
+      const t = i / Math.max(1, chain.length - 1);
+      const structure: 'helix' | 'sheet' | 'coil' =
+        aa.polarity === 'nonpolar' && i % 4 < 3
+          ? 'helix'
+          : aa.polarity === 'polar'
+          ? 'sheet'
+          : 'coil';
+
+      const colorGroup: 'hydrophobic' | 'polar' | 'charged' =
+        aa.polarity === 'nonpolar'
+          ? 'hydrophobic'
+          : aa.polarity === 'polar'
+          ? 'polar'
+          : 'charged';
+
+      // Compact globular native coordinates
+      let x = 0;
+      let y = 0;
+      let z = 0;
+
+      if (structure === 'helix') {
+        const angle = i * 1.35;
+        x = Math.cos(angle) * 14 + (t - 0.5) * 18;
+        y = Math.sin(angle) * 14 + Math.cos(t * Math.PI * 2) * 8;
+        z = Math.sin(t * Math.PI * 3) * 12;
+      } else if (structure === 'sheet') {
+        x = (t - 0.5) * 32;
+        y = (i % 2 === 0 ? 1 : -1) * 7 + Math.sin(t * Math.PI) * 10;
+        z = Math.cos(i * 0.9) * 11;
+      } else {
+        x = Math.sin(i * 1.9) * 16;
+        y = Math.cos(i * 1.3) * 16;
+        z = Math.sin(i * 0.7) * 14;
+      }
+
+      // Sickle-cell Glu->Val hydrophobic kink at codon 6 (index 5)
+      if (isSickleCell && i >= 4) {
+        x += 14 * Math.sin(i * 0.8);
+        y -= 10;
+        z += 12;
+      }
+
+      // Unravel into extended disordered polypeptide when denatured
+      if (unravelFactor > 0) {
+        const extX = (t - 0.5) * 85;
+        const extY = Math.sin(i * 0.9) * 12;
+        const extZ = Math.cos(i * 0.6) * 10;
+        x = x * (1 - unravelFactor) + extX * unravelFactor;
+        y = y * (1 - unravelFactor) + extY * unravelFactor;
+        z = z * (1 - unravelFactor) + extZ * unravelFactor;
+      }
+
+      return { x, y, z, aa, structure, colorGroup };
+    });
+
+    // Multi-chain sticky aggregation polymers when Sickle Cell misfolding occurs
+    const aggregationChains: Array<Array<{ x: number; y: number; z: number }>> = [];
+    if (isSickleCell && !isDenatured) {
+      for (const offset of [
+        { dx: 26, dy: -16, dz: 14 },
+        { dx: -24, dy: 18, dz: -12 }
+      ]) {
+        aggregationChains.push(
+          backbonePoints.map((pt) => ({
+            x: pt.x * 0.85 + offset.dx,
+            y: pt.y * 0.85 + offset.dy,
+            z: pt.z * 0.85 + offset.dz
+          }))
+        );
+      }
+    }
+
+    return {
+      stability,
+      hydrophobicityIndex,
+      status,
+      backbonePoints,
+      aggregationChains
+    };
+  }
+
+  /**
+   * Scans a DNA coding strand for valid 5'-NGG-3' CRISPR-Cas9 PAM sites.
+   */
+  public static scanPamSites(dnaCodingStrand: string): Array<{
+    locusIndex: number;
+    pam: string;
+    protospacer20: string;
+    label: string;
+  }> {
+    const clean = dnaCodingStrand.replace(/[^ATCG]/gi, '').toUpperCase();
+    const sites: Array<{ locusIndex: number; pam: string; protospacer20: string; label: string }> = [];
+
+    for (let i = 0; i <= clean.length - 3; i++) {
+      if (clean[i + 1] === 'G' && clean[i + 2] === 'G') {
+        const start = Math.max(0, i - 20);
+        const rawProto = clean.slice(start, i).padStart(20, 'A');
+        sites.push({
+          locusIndex: i,
+          pam: clean.slice(i, i + 3),
+          protospacer20: rawProto,
+          label: `Locus ${i + 1} (5'-${clean.slice(i, i + 3)}-3')`
+        });
+      }
+    }
+
+    if (sites.length === 0) {
+      const fallbackProto = clean.slice(0, 20).padEnd(20, 'G');
+      sites.push({
+        locusIndex: Math.max(0, clean.length - 3),
+        pam: 'AGG',
+        protospacer20: fallbackProto,
+        label: `Synthetic Locus 1 (5'-AGG-3')`
+      });
+    }
+
+    return sites;
+  }
+
+  /**
+   * Evaluates custom 20-nt guide-RNA (gRNA) On-Target Efficiency & Off-Target Risk.
+   */
+  public static analyzeGuideRna(
+    gRna: string,
+    targetProtospacer: string,
+    hasPam: boolean = true
+  ): {
+    gcContent: number;
+    onTargetEfficiency: number;
+    offTargetRisk: number;
+    warnings: string[];
+  } {
+    const cleanGuide = gRna.replace(/[^AUCGT]/gi, '').toUpperCase().replace(/T/g, 'U').slice(0, 20);
+    const cleanTarget = targetProtospacer.replace(/[^ATCGU]/gi, '').toUpperCase().replace(/T/g, 'U').slice(0, 20);
+
+    const len = Math.max(1, cleanGuide.length);
+    const gcCount = cleanGuide.split('').filter(b => b === 'G' || b === 'C').length;
+    const gcContent = Math.round((gcCount / len) * 100);
+
+    let matches = 0;
+    for (let i = 0; i < Math.min(cleanGuide.length, cleanTarget.length); i++) {
+      if (cleanGuide[i] === cleanTarget[i]) matches++;
+    }
+    const matchRatio = matches / 20;
+
+    // Optimal GC is 40-60%
+    const gcPenalty = gcContent >= 40 && gcContent <= 60 ? 0 : Math.abs(gcContent - 50) * 1.1;
+    const pamFactor = hasPam ? 1.0 : 0.25;
+    const onTargetEfficiency = Math.max(
+      5,
+      Math.min(99, Math.round((matchRatio * 72 + 28 - gcPenalty) * pamFactor))
+    );
+
+    // Off-target risk rises with extreme GC (>70% or <25%), homopolymer runs (AAAA/GGGG), or low match
+    const hasHomopolymer = /(AAAA|UUUU|CCCC|GGGG)/.test(cleanGuide);
+    const gcExtremeRisk = gcContent > 70 || gcContent < 25 ? 28 : 0;
+    const mismatchRisk = Math.round((1 - matchRatio) * 55);
+    const offTargetRisk = Math.max(
+      4,
+      Math.min(96, 8 + gcExtremeRisk + mismatchRisk + (hasHomopolymer ? 24 : 0))
+    );
+
+    const warnings: string[] = [];
+    if (gcContent < 40 || gcContent > 60) {
+      warnings.push(`GC content (${gcContent}%) outside optimal 40–60% window.`);
+    }
+    if (hasHomopolymer) {
+      warnings.push('Homopolymer repeat detected (4+ identical bases) — increases off-target slippage.');
+    }
+    if (offTargetRisk > 45) {
+      warnings.push('High off-target cleavage risk! Consider tuning guide bases.');
+    }
+
+    return { gcContent, onTargetEfficiency, offTargetRisk, warnings };
+  }
 }
+
+export interface DonorRepairTemplate {
+  id: string;
+  name: string;
+  shortLabel: string;
+  description: string;
+  dnaTemplate: string;
+  geneId: string;
+  effectSummary: string;
+}
+
+export const DONOR_REPAIR_TEMPLATES: DonorRepairTemplate[] = [
+  {
+    id: 'chaperone',
+    name: 'Heat-Shock Chaperone (SOX)',
+    shortLabel: 'Heat-Shock',
+    description: 'Splices thermostable cysteine-rich chaperone motif to prevent thermal denaturation up to 105°C.',
+    dnaTemplate: 'TAC ACC ACA CTC GAG ATA CGC ATT',
+    geneId: 'sox',
+    effectSummary: '+Thermostability (survives >95°C)'
+  },
+  {
+    id: 'super_mito',
+    name: 'Super-Mitochondria ATP Boost',
+    shortLabel: 'ATP Boost',
+    description: 'Enhances flagellar motor & oxidative phosphorylation efficiency for sustained high ATP output.',
+    dnaTemplate: 'TAC CGG CAT CGC AAC CTC CGG ACT',
+    geneId: 'fla',
+    effectSummary: '+Motility & +ATP Synthesis'
+  },
+  {
+    id: 'ace2_shield',
+    name: 'ACE2 Receptor Shield',
+    shortLabel: 'ACE2 Shield',
+    description: 'Modifies surface glycoprotein expression with fluorescent diagnostic tag & boosts immune resistance.',
+    dnaTemplate: 'TAC AGC TTT CCG CTT CTC AAC ATT',
+    geneId: 'gfp',
+    effectSummary: '+Bioluminescent Tag & +Viral Shield'
+  },
+  {
+    id: 'sickle_fix',
+    name: 'Sickle Correction (HBB Wildtype)',
+    shortLabel: 'Sickle Fix',
+    description: 'Homology-directed repair converting Val6 (GTG) back to Glu6 (GAG) in Beta-Globin.',
+    dnaTemplate: 'TAC CAC GTG GAC TGA GGA CTC CTC TTC AGA CGG ATT',
+    geneId: 'hbb',
+    effectSummary: 'Restores Native Hemoglobin Fold'
+  }
+];

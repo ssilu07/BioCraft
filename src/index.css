@@ -75,3 +75,33 @@
   background: radial-gradient(circle at center, transparent 60%, rgba(3, 7, 18, 0.8) 100%),
               radial-gradient(ellipse at center, transparent 75%, rgba(0, 0, 0, 0.95) 100%);
 }
+
+/* Dedicated Printable Lab Report Stylesheet */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #biocraft-print-report,
+  #biocraft-print-report * {
+    visibility: visible !important;
+  }
+  #biocraft-print-report {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    padding: 24px !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

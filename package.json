@@ -1,6 +1,6 @@
 {
   "name": "biocraft",
-  "version": "1.0.0",
+  "version": "1.3.0",
   "description": "BioCraft: The Cellular Biology & Genetics Sandbox (com.royals.biocraft)",
   "type": "module",
   "scripts": {
