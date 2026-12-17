@@ -58,12 +58,12 @@ export const MONETIZATION_CONFIG = {
 
 // Free vs Pro Feature Gates
 export const FREE_TIER_LIMITS = {
-  // Mission 1 is free; Missions 2-5 require Pro (or Rewarded Ad Pass)
-  FREE_MISSION_IDS: [1] as number[],
-  // GFP gene is free; FLA, HBB, SOX require Pro
-  FREE_GENE_IDS: ['gfp'] as string[],
-  // Mitochondria & Nucleus are free; Golgi, ER, Lysosome, Membrane, Virus, Macrophage require Pro
-  FREE_ORGANELLE_IDS: ['mitochondria', 'nucleus'] as string[],
+  // Missions 1-2 are free; Missions 3-5 require Pro (or Rewarded Ad Pass)
+  FREE_MISSION_IDS: [1, 2] as number[],
+  // GFP & FLA genes are free; HBB & SOX require Pro
+  FREE_GENE_IDS: ['gfp', 'fla'] as string[],
+  // Mitochondria, Nucleus, Membrane & ER are free; Golgi, Lysosome, Virus & Macrophage require Pro
+  FREE_ORGANELLE_IDS: ['mitochondria', 'nucleus', 'membrane', 'er'] as string[],
   // Free simulation speed is 1x (and 0.5x); 2x and 5x require Pro
   FREE_SPEEDS: [0.5, 1] as number[],
 };

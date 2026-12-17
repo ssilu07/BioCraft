@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Bio3DRenderer, OpticalFilterMode, SliceAxis } from '../engine/Bio3DRenderer';
+import { Bio3DRenderer, GraphicsQualityMode, OpticalFilterMode, SliceAxis } from '../engine/Bio3DRenderer';
 import { CellPhysicsEngine } from '../engine/CellPhysicsEngine';
 import { MetabolicState } from '../engine/MetabolicSimulator';
 import { ImmuneSystemEngine } from '../engine/ImmuneSystemEngine';
@@ -28,6 +28,7 @@ import {
   X
 } from 'lucide-react';
 import { OrganelleId } from './OrganelleInspectorModal';
+import { useLanguage } from '../context/LanguageContext';
 
 interface MicroscopeCanvasProps {
   physicsEngine: CellPhysicsEngine;
@@ -55,6 +56,7 @@ interface MicroscopeCanvasProps {
   diagnosis: BioPilotDiagnosis;
   bottomOffsetClass?: string;
   cleavageFlashKey?: number;
+  qualityMode?: GraphicsQualityMode;
 }
 
 export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
@@ -77,22 +79,43 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
   onResetSlice,
   diagnosis,
   bottomOffsetClass = 'bottom-16',
-  cleavageFlashKey = 0
+  cleavageFlashKey = 0,
+  qualityMode = 'high'
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { t, dir } = useLanguage();
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Bio3DRenderer | null>(null);
   const [showCallouts, setShowCallouts] = useState<boolean>(true);
   const [isBioPilotOpen, setIsBioPilotOpen] = useState<boolean>(false);
   const badgeClickTargetsRef = useRef<Array<{ id: string; x: number; y: number; w: number; h: number }>>([]);
 
+  // Keep fresh refs so the requestAnimationFrame loop never reads stale closures
+  const physicsEngineRef = useRef(physicsEngine);
+  const metabolicStateRef = useRef(metabolicState);
+  const immuneEngineRef = useRef(immuneEngine);
+  const geneticsInfoRef = useRef(geneticsInfo);
+  const activeModeRef = useRef(activeMode);
+  const themeRef = useRef(theme);
+  const zoomScaleRef = useRef(zoomScale);
+  const showCalloutsRef = useRef(showCallouts);
+
+  physicsEngineRef.current = physicsEngine;
+  metabolicStateRef.current = metabolicState;
+  immuneEngineRef.current = immuneEngine;
+  geneticsInfoRef.current = geneticsInfo;
+  activeModeRef.current = activeMode;
+  themeRef.current = theme;
+  zoomScaleRef.current = zoomScale;
+  showCalloutsRef.current = showCallouts;
+
   // Initialize 3D Three.js Renderer
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const renderer3D = new Bio3DRenderer(containerRef.current);
+    const renderer3D = new Bio3DRenderer(containerRef.current, qualityMode);
     rendererRef.current = renderer3D;
-    renderer3D.setTheme(theme);
+    renderer3D.setTheme(themeRef.current);
 
     const handleResize = () => {
       if (!containerRef.current) return;
@@ -116,14 +139,14 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
       const dt = Math.min(0.033, (now - lastTime) / 1000);
       lastTime = now;
 
-      // Update 3D Scene
+      // Update 3D Scene using fresh refs
       renderer3D.update(
         dt,
-        physicsEngine,
-        metabolicState,
-        immuneEngine,
-        geneticsInfo,
-        activeMode
+        physicsEngineRef.current,
+        metabolicStateRef.current,
+        immuneEngineRef.current,
+        geneticsInfoRef.current,
+        activeModeRef.current
       );
 
       // Render 2D Annotations
@@ -168,6 +191,12 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
 
   useEffect(() => {
     if (rendererRef.current) {
+      rendererRef.current.setQualityMode(qualityMode);
+    }
+  }, [qualityMode]);
+
+  useEffect(() => {
+    if (rendererRef.current) {
       rendererRef.current.setSliceState(sliceEnabled, sliceAxis, sliceOffset);
     }
   }, [sliceEnabled, sliceAxis, sliceOffset]);
@@ -188,13 +217,16 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
 
     const cx = w / 2;
     const cy = h / 2;
-    const isDark = theme === 'dark';
+    const isDark = themeRef.current === 'dark';
+    const curPhysics = physicsEngineRef.current;
+    const curActiveMode = activeModeRef.current;
+    const curShowCallouts = showCalloutsRef.current;
 
     ctx.save();
 
     // 1. Subtle Microscope Crosshairs & Reticle (Only in cellular/macro)
-    const curZoom = rendererRef.current ? rendererRef.current.currentZoom : zoomScale;
-    const isNanoscale = curZoom >= 300 || activeMode === 'dna_lab';
+    const curZoom = rendererRef.current ? rendererRef.current.currentZoom : zoomScaleRef.current;
+    const isNanoscale = curZoom >= 300 || curActiveMode === 'dna_lab';
 
     if (!isNanoscale) {
       ctx.strokeStyle = isDark ? 'rgba(6, 182, 212, 0.12)' : 'rgba(2, 132, 199, 0.20)';
@@ -214,17 +246,25 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
 
     // 2. Real-Time 3D-to-2D Projected Organelle Callouts (STRICTLY Cellular Scale Only)
     if (
-      showCallouts &&
+      curShowCallouts &&
       curZoom >= 40 &&
       curZoom <= 260 &&
       !isNanoscale &&
-      !physicsEngine.isBurst &&
+      !curPhysics.isBurst &&
       rendererRef.current
     ) {
       const callouts = rendererRef.current.projectedCallouts;
       const nextBadges: Array<{ id: string; x: number; y: number; w: number; h: number }> = [];
+      const isNarrow = w < 640;
+      const maxCallouts = isNarrow ? 4 : callouts.length;
+      const padX = 8;
+      const minY = 64;
+      const maxY = Math.max(minY + 30, h - 84);
+      const badgeWidth = isNarrow ? 96 : 114;
+      const badgeHeight = isNarrow ? 22 : 24;
 
-      for (let i = 0; i < callouts.length; i++) {
+      let renderedCount = 0;
+      for (let i = 0; i < callouts.length && renderedCount < maxCallouts; i++) {
         const item = callouts[i];
         if (!item.visible) continue;
 
@@ -234,11 +274,28 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
         const angle = Math.atan2(dy, dx);
 
         // Leader line elbow extending outward away from center
-        const elbowX = item.screenX + Math.cos(angle) * 35;
-        const elbowY = item.screenY + Math.sin(angle) * 35;
-        const textOffsetX = dx >= 0 ? 85 : -85;
-        const endX = elbowX + textOffsetX;
-        const endY = elbowY;
+        const elbowDist = isNarrow ? 24 : 35;
+        const elbowX = item.screenX + Math.cos(angle) * elbowDist;
+        const elbowY = item.screenY + Math.sin(angle) * elbowDist;
+
+        const rawBadgeX = dx >= 0 ? elbowX + 4 : elbowX - badgeWidth - 4;
+        const rawBadgeY = elbowY - badgeHeight / 2;
+
+        // Clamp badge within safe viewport bounds so labels never clip off narrow phone screens
+        const badgeX = Math.max(padX, Math.min(w - badgeWidth - padX, rawBadgeX));
+        let badgeY = Math.max(minY, Math.min(maxY - badgeHeight, rawBadgeY));
+
+        // Nudge vertically if overlapping an already-placed badge
+        for (const prev of nextBadges) {
+          const overlapsX = badgeX < prev.x + prev.w + 4 && badgeX + badgeWidth + 4 > prev.x;
+          const overlapsY = badgeY < prev.y + prev.h + 4 && badgeY + badgeHeight + 4 > prev.y;
+          if (overlapsX && overlapsY) {
+            badgeY = Math.max(minY, Math.min(maxY - badgeHeight, prev.y + prev.h + 6));
+          }
+        }
+
+        const lineEndX = dx >= 0 ? badgeX : badgeX + badgeWidth;
+        const lineEndY = badgeY + badgeHeight / 2;
 
         // Draw Leader line
         ctx.strokeStyle = item.color;
@@ -255,17 +312,13 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
         ctx.beginPath();
         ctx.moveTo(item.screenX, item.screenY);
         ctx.lineTo(elbowX, elbowY);
-        ctx.lineTo(endX, endY);
+        ctx.lineTo(lineEndX, lineEndY);
         ctx.stroke();
 
         // Badge pill background
         ctx.save();
-        const badgeWidth = 114;
-        const badgeHeight = 24;
-        const badgeX = dx >= 0 ? elbowX + 4 : elbowX - badgeWidth - 4;
-        const badgeY = elbowY - 14;
-
         nextBadges.push({ id: item.id, x: badgeX, y: badgeY, w: badgeWidth, h: badgeHeight });
+        renderedCount++;
 
         ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.90)' : 'rgba(255, 255, 255, 0.96)';
         ctx.strokeStyle = item.color;
@@ -276,14 +329,14 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
         ctx.stroke();
 
         // Label Tag Text inside badge
-        ctx.font = '600 10px Inter, sans-serif';
+        ctx.font = isNarrow ? '600 9px Inter, sans-serif' : '600 10px Inter, sans-serif';
         ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
         ctx.textAlign = 'left';
-        ctx.fillText(item.name, badgeX + 6, badgeY + 10);
+        ctx.fillText(item.name, badgeX + 5, badgeY + (isNarrow ? 9 : 10), badgeWidth - 10);
 
-        ctx.font = '500 8.5px monospace';
+        ctx.font = isNarrow ? '500 7.5px monospace' : '500 8.5px monospace';
         ctx.fillStyle = item.color;
-        ctx.fillText(item.detail, badgeX + 6, badgeY + 20);
+        ctx.fillText(item.detail, badgeX + 5, badgeY + (isNarrow ? 18 : 20), badgeWidth - 10);
         ctx.restore();
       }
 
@@ -293,8 +346,8 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
     }
 
     // 3. Render Lysis Debris Explosions if Burst (Only on cellular view)
-    if (physicsEngine.isBurst && !isNanoscale && curZoom < 280) {
-      for (const d of physicsEngine.burstDebris) {
+    if (curPhysics.isBurst && !isNanoscale && curZoom < 280) {
+      for (const d of curPhysics.burstDebris) {
         ctx.fillStyle = d.color;
         ctx.globalAlpha = Math.max(0, d.life);
         ctx.beginPath();
@@ -310,8 +363,8 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
     }
 
     // 4. Render Apoptotic Caspase-Cascade Particles (Only on cellular view)
-    if (physicsEngine.isApoptotic && !isNanoscale && curZoom < 280) {
-      for (const p of physicsEngine.caspaseParticles) {
+    if (curPhysics.isApoptotic && !isNanoscale && curZoom < 280) {
+      for (const p of curPhysics.caspaseParticles) {
         ctx.fillStyle = p.color;
         ctx.globalAlpha = Math.max(0, p.life);
         ctx.beginPath();
@@ -324,7 +377,7 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
       ctx.font = 'bold 14px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        `PROGRAMMED APOPTOSIS — CASPASE CASCADE (${Math.round(physicsEngine.apoptosisProgress * 100)}%)`,
+        `PROGRAMMED APOPTOSIS — CASPASE CASCADE (${Math.round(curPhysics.apoptosisProgress * 100)}%)`,
         cx,
         cy - 110
       );
@@ -455,7 +508,9 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
   const sliceMicrons = (((1 - sliceOffset) / 2) * 18.0).toFixed(1);
 
   return (
-    <div className={`relative w-full h-full overflow-hidden select-none transition-colors duration-300 ${
+    <div
+      dir="ltr"
+      className={`relative w-full h-full overflow-hidden select-none transition-colors duration-300 ${
       isDark ? 'bg-[#030712]' : 'bg-[#f8fafc]'
     }`}>
       {/* 3D WebGL Three.js Container */}
@@ -540,8 +595,11 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
         {/* Expandable BioPilot Insight Card */}
         {isBioPilotOpen && (
           <div
+            dir={dir}
             onPointerDown={(e) => e.stopPropagation()}
-            className={`w-[290px] sm:w-[360px] p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl text-left transition-all ${
+            className={`w-[290px] sm:w-[360px] p-3.5 rounded-2xl border backdrop-blur-xl shadow-2xl transition-all ${
+              dir === 'rtl' ? 'text-right' : 'text-left'
+            } ${
               isDark
                 ? 'bg-slate-950/95 border-cyan-500/35 text-slate-100'
                 : 'bg-white/95 border-slate-300 text-slate-900'
@@ -560,7 +618,7 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
                   }
                 />
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-400">
-                  BioPilot Diagnostics
+                  {t.bioPilot.header}
                 </span>
               </div>
               <button
@@ -572,6 +630,16 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
               </button>
             </div>
             <div className="text-xs sm:text-sm font-bold mb-1">{diagnosis.condition}</div>
+            <div
+              className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold mb-2 ${
+                isDark
+                  ? 'bg-emerald-950/35 border-emerald-500/30 text-emerald-200'
+                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              }`}
+            >
+              <span className="font-bold uppercase text-[9px] font-mono mx-1">{t.bioPilot.whatThisMeans}</span>
+              {t.bioPilot.tipsByShortLabel[diagnosis.shortLabel] ?? diagnosis.plainEnglishTip}
+            </div>
             <p className={`text-[11px] leading-relaxed mb-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
               {diagnosis.rootCause}
             </p>
@@ -582,7 +650,7 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
                   : 'bg-cyan-50 border-cyan-200 text-cyan-900'
               }`}
             >
-              <span className="font-bold uppercase text-[9px] font-mono mr-1">Action:</span>
+              <span className="font-bold uppercase text-[9px] font-mono mx-1">{t.bioPilot.actionLabel}</span>
               {diagnosis.recommendedAction}
             </div>
           </div>

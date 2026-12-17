@@ -18,6 +18,7 @@ import { ImmuneSystemEngine } from './ImmuneSystemEngine';
 
 export type OpticalFilterMode = 'brightfield' | 'fluorescence' | 'phase_contrast' | 'sem';
 export type SliceAxis = 'x' | 'y' | 'z';
+export type GraphicsQualityMode = 'high' | 'eco';
 
 export interface OrganelleScreenPos {
   id: string;
@@ -102,7 +103,9 @@ export class Bio3DRenderer {
   private atpLight1: THREE.PointLight | null = null;
   public currentTheme: 'dark' | 'light' = 'dark';
   public opticalFilter: OpticalFilterMode = 'brightfield';
+  public qualityMode: GraphicsQualityMode = 'high';
   private materialSnapshots: Map<THREE.Material, MaterialSnapshot> = new Map();
+  private cleanupListeners: (() => void) | null = null;
 
   // 3D Cross-Section Slicer
   private sliceEnabled: boolean = false;
@@ -132,8 +135,9 @@ export class Bio3DRenderer {
   // Projected Callout Cache
   public projectedCallouts: OrganelleScreenPos[] = [];
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, qualityMode: GraphicsQualityMode = 'high') {
     this.container = container;
+    this.qualityMode = qualityMode;
     this.scene = new THREE.Scene();
 
     const width = container.clientWidth || window.innerWidth;
@@ -143,13 +147,13 @@ export class Bio3DRenderer {
     this.camera.position.set(0, 60, 520);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: qualityMode === 'high',
       alpha: false,
       powerPreference: 'high-performance'
     });
     this.renderer.localClippingEnabled = true;
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityMode === 'eco' ? 1.5 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
 
@@ -176,12 +180,32 @@ export class Bio3DRenderer {
     this.setTheme('dark');
   }
 
+  public setQualityMode(mode: GraphicsQualityMode): void {
+    this.qualityMode = mode;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mode === 'eco' ? 1.5 : 2));
+    this.setTheme(this.currentTheme);
+  }
+
+  private applyQualityToMembrane(): void {
+    if (!this.membraneMaterial) return;
+    if (this.qualityMode === 'eco') {
+      // Disable expensive WebGL transmission render pass on budget/mobile GPUs
+      this.membraneMaterial.transmission = 0;
+      this.membraneMaterial.transparent = true;
+      this.membraneMaterial.opacity = 0.28;
+      this.membraneMaterial.needsUpdate = true;
+    } else {
+      this.membraneMaterial.needsUpdate = true;
+    }
+  }
+
   public setTheme(theme: 'dark' | 'light'): void {
     this.currentTheme = theme;
     this.applyBrightfieldTheme(theme);
     if (this.opticalFilter !== 'brightfield') {
       this.applyOpticalFilter(this.opticalFilter);
     }
+    this.applyQualityToMembrane();
   }
 
   private applyBrightfieldTheme(theme: 'dark' | 'light'): void {
@@ -240,6 +264,7 @@ export class Bio3DRenderer {
   public setOpticalFilter(filter: OpticalFilterMode): void {
     this.opticalFilter = filter;
     this.applyOpticalFilter(filter);
+    this.applyQualityToMembrane();
   }
 
   public setSliceState(enabled: boolean, axis: SliceAxis, offset: number): void {
@@ -1030,13 +1055,13 @@ export class Bio3DRenderer {
   private setupInteractionListeners(): void {
     const dom = this.renderer.domElement;
 
-    dom.addEventListener('pointerdown', (e: PointerEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       this.isPointerDown = true;
       this.pointerPrevX = e.clientX;
       this.pointerPrevY = e.clientY;
-    });
+    };
 
-    window.addEventListener('pointermove', (e: PointerEvent) => {
+    const onPointerMove = (e: PointerEvent) => {
       if (!this.isPointerDown) return;
       const dx = e.clientX - this.pointerPrevX;
       const dy = e.clientY - this.pointerPrevY;
@@ -1046,13 +1071,13 @@ export class Bio3DRenderer {
 
       this.pointerPrevX = e.clientX;
       this.pointerPrevY = e.clientY;
-    });
+    };
 
-    window.addEventListener('pointerup', () => {
+    const onPointerUp = () => {
       this.isPointerDown = false;
-    });
+    };
 
-    dom.addEventListener('wheel', (e: WheelEvent) => {
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.deltaY > 0) {
         if (this.targetZoom >= 1000) this.targetZoom = 100;
@@ -1061,7 +1086,19 @@ export class Bio3DRenderer {
         if (this.targetZoom <= 10) this.targetZoom = 100;
         else if (this.targetZoom <= 100) this.targetZoom = 1000;
       }
-    }, { passive: false });
+    };
+
+    dom.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: false });
+
+    this.cleanupListeners = () => {
+      dom.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
+    };
   }
 
   public triggerCleavageFlash(): void {
@@ -1743,6 +1780,26 @@ export class Bio3DRenderer {
   }
 
   public dispose(): void {
+    if (this.cleanupListeners) {
+      this.cleanupListeners();
+      this.cleanupListeners = null;
+    }
+
+    this.scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (mesh.geometry) {
+        mesh.geometry.dispose();
+      }
+      if (mesh.material) {
+        if (Array.isArray(mesh.material)) {
+          mesh.material.forEach((m) => m.dispose());
+        } else {
+          mesh.material.dispose();
+        }
+      }
+    });
+
+    this.materialSnapshots.clear();
     this.renderer.dispose();
     if (this.container.contains(this.renderer.domElement)) {
       this.container.removeChild(this.renderer.domElement);

@@ -14,6 +14,7 @@ import { audioSynth } from '../engine/OrganicAudioSynth';
 import { Target, CheckCircle2, AlertCircle, X, ChevronRight, Award, Sparkles, Lock } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
 import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
+import { useLanguage } from '../context/LanguageContext';
 
 interface MissionModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
 }) => {
   const isDark = theme === 'dark';
   const { hasProAccess } = useSubscription();
+  const { t, dir } = useLanguage();
   // Fire confetti and play fanfare when mission is completed
   useEffect(() => {
     if (isMissionCompleted) {
@@ -58,9 +60,10 @@ export const MissionModal: React.FC<MissionModalProps> = ({
   if (!isOpen) return null;
 
   const currentMission = MISSIONS.find(m => m.id === activeMissionId) || MISSIONS[0];
+  const localizedMission = t.missions.items[currentMission.id];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md">
+    <div dir={dir} className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md">
       <div
         className={`relative w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-3xl border p-4 sm:p-6 flex flex-col gap-4 shadow-2xl transition-all ${
           isDark
@@ -87,10 +90,10 @@ export const MissionModal: React.FC<MissionModalProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-100 to-lime-300 font-sans">
-              BIOLOGICAL CHALLENGES & MISSIONS
+              {t.missions.modalTitle}
             </h2>
             <p className="text-xs text-slate-400 font-mono">
-              5 Precision Cellular Engineering Scenarios
+              {t.missions.modalSubtitle}
             </p>
           </div>
         </div>
@@ -162,7 +165,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
                 Level {currentMission.id} Mission
               </span>
               <h3 className="text-base font-bold text-white">
-                {currentMission.title}
+                {localizedMission?.title ?? currentMission.title}
               </h3>
               <p className="text-xs text-slate-400 font-mono">
                 {currentMission.subtitle}
@@ -174,7 +177,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
           </div>
 
           <p className="text-xs text-slate-300 leading-relaxed">
-            {currentMission.description}
+            {localizedMission?.description ?? currentMission.description}
           </p>
 
           {/* Objective Box */}

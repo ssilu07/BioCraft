@@ -58,11 +58,14 @@ import { useSubscription } from './context/SubscriptionContext';
 import { FREE_TIER_LIMITS } from './config/monetizationConfig';
 import { adManager } from './services/AdManager';
 import { hapticFeedback, hapticService } from './services/HapticService';
-import { OpticalFilterMode, SliceAxis } from './engine/Bio3DRenderer';
+import { OpticalFilterMode, SliceAxis, GraphicsQualityMode } from './engine/Bio3DRenderer';
 import { diagnoseCell, generateAutopsyReport, AutopsyReport } from './engine/BioPilotDiagnostics';
+import { OnboardingTour, ONBOARDING_STORAGE_KEY } from './components/OnboardingTour';
+import { useLanguage } from './context/LanguageContext';
 
 export const App: React.FC = () => {
   const { hasProAccess, openPaywall } = useSubscription();
+  const { t, dir } = useLanguage();
   // Engine Instances
   const physicsEngineRef = useRef<CellPhysicsEngine>(new CellPhysicsEngine(0, 0, 180));
   const metabolicSimulatorRef = useRef<MetabolicSimulator>(new MetabolicSimulator());
@@ -90,6 +93,44 @@ export const App: React.FC = () => {
       return next;
     });
   };
+
+  // Graphics Quality Mode ('eco' default on mobile/touch/Capacitor Android, 'high' on desktop)
+  const [qualityMode, setQualityMode] = useState<GraphicsQualityMode>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('biocraft_graphics_quality');
+      if (saved === 'eco' || saved === 'high') return saved;
+      const isTouchOrMobile =
+        Capacitor.isNativePlatform() ||
+        window.innerWidth < 768 ||
+        'ontouchstart' in window;
+      return isTouchOrMobile ? 'eco' : 'high';
+    }
+    return 'high';
+  });
+
+  const handleToggleQuality = () => {
+    setQualityMode((prev) => {
+      const next: GraphicsQualityMode = prev === 'eco' ? 'high' : 'eco';
+      try {
+        localStorage.setItem('biocraft_graphics_quality', next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  // 3-Step FTUE Onboarding Tour State
+  const [isOnboardingOpen, setIsOnboardingOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return !localStorage.getItem(ONBOARDING_STORAGE_KEY);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  });
 
   // Biological Dynamic State (Synced from engines for React rendering)
   const [metabolicState, setMetabolicState] = useState<MetabolicState>(
@@ -140,7 +181,8 @@ export const App: React.FC = () => {
   const [isScenarioStudioOpen, setIsScenarioStudioOpen] = useState<boolean>(false);
   const [cleavageFlashKey, setCleavageFlashKey] = useState<number>(0);
   const [activeCustomScenario, setActiveCustomScenario] = useState<CustomScenarioConfig | null>(null);
-  const [customScenarioElapsedSec, setCustomScenarioElapsedSec] = useState<number>(0);
+  const customScenarioElapsedSecRef = useRef<number>(0);
+  const customScenarioCompletedRef = useRef<boolean>(false);
   const [customScenarioStatus, setCustomScenarioStatus] = useState<{
     isCompleted: boolean;
     progressPercent: number;
@@ -177,26 +219,12 @@ export const App: React.FC = () => {
       }
     };
     window.addEventListener('resize', handleResize);
-    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
-  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
-  const canvasBottomOffsetClass = isCodonRibbonExpanded
-    ? !isNativeBannerActive
-      ? 'bottom-[206px] sm:bottom-[184px]'
-      : 'bottom-[252px] sm:bottom-[230px]'
-    : !isNativeBannerActive
-    ? 'bottom-[74px]'
-    : 'bottom-[122px]';
-
-  return () => window.removeEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   const handleSelectSimulationMode = (mode: SimulationMode) => {
-    if ((mode === 'dna_lab' || mode === 'immune_defense') && !hasProAccess) {
-      openPaywall(
-        mode === 'dna_lab'
-          ? 'Unlock DNA Codon Lab & CRISPR Gene Editing with BioCraft Pro'
-          : 'Unlock Immune Defense Warfare Mode with BioCraft Pro'
-      );
+    if (mode === 'immune_defense' && !hasProAccess) {
+      openPaywall('Unlock Immune Defense Warfare Mode with BioCraft Pro');
       return;
     }
 
@@ -284,7 +312,7 @@ export const App: React.FC = () => {
   const [isMissionCompleted, setIsMissionCompleted] = useState<boolean>(false);
   const [missionProgressPercent, setMissionProgressPercent] = useState<number>(0);
   const [missionStatusMessage, setMissionStatusMessage] = useState<string>('Initializing objective...');
-  const [missionElapsedSeconds, setMissionElapsedSeconds] = useState<number>(0);
+  const missionElapsedSecRef = useRef<number>(0);
 
   // Initialize Genetics translation when mRNA changes
   const handleUpdateMRna = useCallback((newMRna: string) => {
@@ -367,7 +395,8 @@ export const App: React.FC = () => {
 
     setIsBurst(false);
     setActiveCustomScenario(config);
-    setCustomScenarioElapsedSec(0);
+    customScenarioElapsedSecRef.current = 0;
+    customScenarioCompletedRef.current = false;
     setCustomScenarioStatus(null);
     setMetabolicState(metabolicSimulatorRef.current.getState());
     setImmuneState({ ...immuneEngineRef.current.state });
@@ -471,7 +500,7 @@ export const App: React.FC = () => {
     setIsAutopsyOpen(false);
     setAutopsyReport(null);
     setIsMissionCompleted(false);
-    setMissionElapsedSeconds(0);
+    missionElapsedSecRef.current = 0;
     setMetabolicState(metabolicSimulatorRef.current.getState());
     setImmuneState({ ...immuneEngineRef.current.state });
     audioSynth.playNucleotideClick('C');
@@ -542,7 +571,7 @@ export const App: React.FC = () => {
     }
     setActiveMissionId(missionId);
     setIsMissionCompleted(false);
-    setMissionElapsedSeconds(0);
+    missionElapsedSecRef.current = 0;
 
     const mission = MISSIONS.find(m => m.id === missionId);
     if (!mission) return;
@@ -695,9 +724,9 @@ export const App: React.FC = () => {
             setTissueState({ ...immuneEngineRef.current.tissueState });
           }
 
-          if (activeCustomScenario && !customScenarioStatus?.isCompleted) {
-            const nextElapsed = customScenarioElapsedSec + stepSec;
-            setCustomScenarioElapsedSec(nextElapsed);
+          if (activeCustomScenario && !customScenarioCompletedRef.current) {
+            const nextElapsed = customScenarioElapsedSecRef.current + stepSec;
+            customScenarioElapsedSecRef.current = nextElapsed;
             const customEval = evaluateCustomObjective(
               activeCustomScenario,
               curMetabolic,
@@ -705,6 +734,7 @@ export const App: React.FC = () => {
               immuneEngineRef.current.tissueState,
               nextElapsed
             );
+            customScenarioCompletedRef.current = customEval.isCompleted;
             setCustomScenarioStatus(customEval);
             if (customEval.isCompleted) {
               audioSynth.playMitosisCelebration();
@@ -824,6 +854,8 @@ export const App: React.FC = () => {
           }
 
           // Mission checking
+          const nextMissionElapsed = missionElapsedSecRef.current + dt * 10;
+          missionElapsedSecRef.current = nextMissionElapsed;
           const currentMission = MISSIONS.find(m => m.id === activeMissionId);
           if (currentMission && !isMissionCompleted) {
             const check = currentMission.checkWinCondition(
@@ -836,7 +868,7 @@ export const App: React.FC = () => {
                 isThermostable: translationResult.mutationEffects.isThermostable,
                 polypeptideLength: translationResult.polypeptide.length
               },
-              missionElapsedSeconds + dt * 10
+              nextMissionElapsed
             );
 
             setMissionProgressPercent(check.progressPercent);
@@ -846,8 +878,6 @@ export const App: React.FC = () => {
               setIsMissionCompleted(true);
             }
           }
-
-          setMissionElapsedSeconds(prev => prev + dt * 10);
         }
       }
 
@@ -856,17 +886,7 @@ export const App: React.FC = () => {
 
     animId = requestAnimationFrame(simLoop);
 
-    const liveDiagnosis = diagnoseCell(metabolicState, immuneState, isBurst);
-  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
-  const canvasBottomOffsetClass = isCodonRibbonExpanded
-    ? !isNativeBannerActive
-      ? 'bottom-[206px] sm:bottom-[184px]'
-      : 'bottom-[252px] sm:bottom-[230px]'
-    : !isNativeBannerActive
-    ? 'bottom-[74px]'
-    : 'bottom-[122px]';
-
-  return () => {
+    return () => {
       cancelAnimationFrame(animId);
     };
   }, [
@@ -876,12 +896,9 @@ export const App: React.FC = () => {
     translationResult,
     activeMissionId,
     isMissionCompleted,
-    missionElapsedSeconds,
     isDailyActive,
     dailyScenario,
-    activeCustomScenario,
-    customScenarioElapsedSec,
-    customScenarioStatus
+    activeCustomScenario
   ]);
 
 
@@ -941,6 +958,9 @@ export const App: React.FC = () => {
         missionProgress={missionProgressPercent}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        onOpenGuide={() => setIsOnboardingOpen(true)}
+        qualityMode={qualityMode}
+        onToggleQuality={handleToggleQuality}
       />
 
       {/* Daily Bio-Crisis Live Floating Objective Bar */}
@@ -1018,7 +1038,9 @@ export const App: React.FC = () => {
       {/* Bio-Dex Discovery Toast */}
       {discoveryToast && (
         <div
-          className={`fixed bottom-24 sm:bottom-28 right-4 z-50 max-w-xs p-3.5 rounded-2xl border backdrop-blur-md shadow-2xl flex flex-col gap-2 animate-fade-in ${
+          className={`fixed ${
+            isOnboardingOpen ? 'top-20 right-4' : 'bottom-24 sm:bottom-28 right-4'
+          } z-50 max-w-xs p-3.5 rounded-2xl border backdrop-blur-md shadow-2xl flex flex-col gap-2 animate-fade-in ${
             theme === 'dark'
               ? 'bg-slate-950/95 border-emerald-400/60 text-slate-100'
               : 'bg-white/95 border-emerald-500 text-slate-900'
@@ -1087,6 +1109,7 @@ export const App: React.FC = () => {
         }}
         diagnosis={liveDiagnosis}
         bottomOffsetClass={canvasBottomOffsetClass}
+        qualityMode={qualityMode}
       />
 
       {/* Left Pipette & Environmental Toolbar */}
@@ -1190,7 +1213,7 @@ export const App: React.FC = () => {
         isOpen={isMissionModalOpen}
         onClose={() => {
           setIsMissionModalOpen(false);
-          if (isMissionCompleted) {
+          if (isMissionCompleted && activeMissionId >= 2) {
             adManager.showInterstitialIfReady(hasProAccess);
           }
         }}
@@ -1227,6 +1250,15 @@ export const App: React.FC = () => {
 
       {/* BioCraft Pro Subscription & Rewarded Ad Pass Modal */}
       <PaywallModal theme={theme} />
+
+      {/* 3-Step Interactive Onboarding Walkthrough */}
+      <OnboardingTour
+        isOpen={isOnboardingOpen}
+        onComplete={() => setIsOnboardingOpen(false)}
+        theme={theme}
+        dir={dir}
+        labels={t.onboarding}
+      />
 
       {/* Post-Mortem Forensic Autopsy Modal */}
       <AutopsyModal

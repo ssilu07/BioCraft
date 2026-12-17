@@ -34,12 +34,18 @@ import {
   Box,
   FlaskConical,
   ChevronDown,
-  X
+  X,
+  HelpCircle,
+  Cpu,
+  Globe
 } from 'lucide-react';
 import { Dna3DIcon } from './Bio3DIcons';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { useSubscription } from '../context/SubscriptionContext';
 import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
+import { GraphicsQualityMode } from '../engine/Bio3DRenderer';
+import { useLanguage } from '../context/LanguageContext';
+import { LanguageCode } from '../i18n/translations';
 
 export type SimulationMode = 'sandbox' | 'dna_lab' | 'immune_defense' | 'tissue_swarm';
 
@@ -72,6 +78,9 @@ interface TopControlBarProps {
   missionProgress?: number;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
+  onOpenGuide?: () => void;
+  qualityMode?: GraphicsQualityMode;
+  onToggleQuality?: () => void;
 }
 
 export const TopControlBar: React.FC<TopControlBarProps> = ({
@@ -102,12 +111,23 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   activeMissionTitle,
   missionProgress = 0,
   theme,
-  onToggleTheme
+  onToggleTheme,
+  onOpenGuide,
+  qualityMode = 'high',
+  onToggleQuality
 }) => {
   const isDark = theme === 'dark';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [desktopLabSuiteOpen, setDesktopLabSuiteOpen] = useState(false);
   const { hasProAccess, isSubscribed, trialRemainingSeconds, openPaywall } = useSubscription();
+  const { language, setLanguage, t, dir } = useLanguage();
+
+  const cycleLanguage = () => {
+    const order: LanguageCode[] = ['en', 'ar', 'hi'];
+    const next = order[(order.indexOf(language) + 1) % order.length];
+    setLanguage(next);
+    audioSynth.playNucleotideClick('A');
+  };
 
   const formatTrialTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -162,7 +182,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           }`}
         >
           <Activity size={13} />
-          <span className="hidden md:inline">Cell</span>
+          <span className="hidden md:inline">{t.nav.cell}</span>
         </button>
 
         <button
@@ -179,8 +199,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           }`}
         >
           <Dna size={13} />
-          <span className="hidden md:inline">DNA</span>
-          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
+          <span className="hidden md:inline">{t.nav.dna}</span>
         </button>
 
         <button
@@ -197,7 +216,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           }`}
         >
           <Shield size={13} />
-          <span className="hidden md:inline">Immune</span>
+          <span className="hidden md:inline">{t.nav.immune}</span>
           {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
         </button>
 
@@ -216,7 +235,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           }`}
         >
           <Users size={13} />
-          <span className="hidden lg:inline">Tissue</span>
+          <span className="hidden lg:inline">{t.nav.tissue}</span>
         </button>
       </nav>
 
@@ -566,6 +585,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
 
           {mobileMenuOpen && (
             <div
+              dir={dir}
               className={`fixed right-2.5 top-14 w-64 max-h-[calc(100dvh-76px)] overflow-y-auto rounded-2xl border p-2.5 shadow-2xl z-50 flex flex-col gap-1.5 ${
                 isDark
                   ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100'
@@ -809,13 +829,108 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
                   <span>Reset</span>
                 </button>
               </div>
+
+              {/* Mobile Language, 3D Quality & Guide Row */}
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  onClick={cycleLanguage}
+                  className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
+                    isDark ? 'border-slate-700 hover:bg-slate-800 text-cyan-300' : 'border-slate-200 hover:bg-slate-100 text-cyan-800'
+                  }`}
+                >
+                  <Globe size={12} />
+                  <span>{t.nativeLabel}</span>
+                </button>
+                {onToggleQuality && (
+                  <button
+                    onClick={onToggleQuality}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
+                      qualityMode === 'eco'
+                        ? isDark
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                          : 'border-emerald-400 bg-emerald-50 text-emerald-800'
+                        : isDark
+                        ? 'border-slate-700 hover:bg-slate-800 text-amber-300'
+                        : 'border-slate-200 hover:bg-slate-100 text-amber-800'
+                    }`}
+                  >
+                    <Cpu size={12} />
+                    <span>{qualityMode === 'eco' ? t.nav.eco : t.nav.high}</span>
+                  </button>
+                )}
+                {onOpenGuide && (
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onOpenGuide();
+                    }}
+                    className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
+                      isDark ? 'border-slate-700 hover:bg-slate-800 text-sky-300' : 'border-slate-200 hover:bg-slate-100 text-sky-800'
+                    }`}
+                  >
+                    <HelpCircle size={12} />
+                    <span>{t.nav.guide}</span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Right Controls: Pro Badge, Theme Toggle (md+), Audio (md+), Speed (md+), Pause, Reset (md+) */}
+      {/* Right Controls: Language, Quality, Guide, Pro Badge, Theme Toggle (md+), Audio (md+), Speed (md+), Pause, Reset (md+) */}
       <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Language Selector (EN / AR / HI) */}
+        <button
+          onClick={cycleLanguage}
+          title={`Language: ${t.name} (Click to switch EN / AR / HI)`}
+          className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
+            isDark
+              ? 'bg-slate-900/80 border-slate-700 text-cyan-300 hover:bg-slate-800'
+              : 'bg-slate-100 border-slate-300 text-cyan-800 hover:bg-slate-200'
+          }`}
+        >
+          <Globe size={12} />
+          <span>{t.nativeLabel}</span>
+        </button>
+
+        {/* 3D Quality Toggle (Eco / High) */}
+        {onToggleQuality && (
+          <button
+            onClick={onToggleQuality}
+            title={`3D Graphics Quality: ${qualityMode === 'eco' ? 'Eco (Battery & Mobile)' : 'High (Full Transmission)'}`}
+            className={`hidden lg:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
+              qualityMode === 'eco'
+                ? isDark
+                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                  : 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                : isDark
+                ? 'bg-slate-900/80 border-slate-700 text-amber-300 hover:bg-slate-800'
+                : 'bg-slate-100 border-slate-300 text-amber-800 hover:bg-slate-200'
+            }`}
+          >
+            <Cpu size={12} />
+            <span>{qualityMode === 'eco' ? t.nav.eco : t.nav.high}</span>
+          </button>
+        )}
+
+        {/* Quick Guide (?) Button */}
+        {onOpenGuide && (
+          <button
+            onClick={onOpenGuide}
+            title={t.nav.guide}
+            aria-label={t.nav.guide}
+            className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
+              isDark
+                ? 'bg-slate-900/80 border-slate-700 text-sky-300 hover:bg-slate-800'
+                : 'bg-slate-100 border-slate-300 text-sky-800 hover:bg-slate-200'
+            }`}
+          >
+            <HelpCircle size={12} />
+            <span className="hidden xl:inline">{t.nav.guide}</span>
+          </button>
+        )}
+
         {/* BioCraft Pro Upgrade / Status Button */}
         <button
           onClick={() => openPaywall()}

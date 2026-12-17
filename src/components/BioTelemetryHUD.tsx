@@ -24,6 +24,7 @@ import {
   Pause,
   Sparkles as MitosisIcon
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface BioTelemetryHUDProps {
   metabolicState: MetabolicState;
@@ -63,6 +64,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
     return typeof window !== 'undefined' ? window.innerWidth < 768 : false;
   });
   const isDark = theme === 'dark';
+  const { t, dir } = useLanguage();
 
   const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
 
@@ -110,7 +112,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
         />
       )}
 
-      <aside className="absolute top-[102px] md:top-20 right-3 z-30 transition-all duration-300 ease-in-out">
+      <aside dir={dir} className="absolute top-[102px] md:top-20 right-3 z-30 transition-all duration-300 ease-in-out">
         {/* Collapsed Compact Pill */}
         {isCollapsed ? (
           <button
@@ -148,7 +150,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
             <div className="flex items-center justify-between pb-1.5 border-b border-cyan-500/20">
               <div className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                <span className={isDark ? 'text-cyan-400' : 'text-cyan-700'}>Bio-Telemetry</span>
+                <span className={isDark ? 'text-cyan-400' : 'text-cyan-700'}>{t.telemetry.title}</span>
               </div>
               <button
                 onClick={() => {

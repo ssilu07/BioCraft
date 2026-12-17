@@ -14,6 +14,7 @@ export interface BioPilotDiagnosis {
   severity: DiagnosticSeverity;
   shortLabel: string;
   condition: string;
+  plainEnglishTip: string;
   rootCause: string;
   recommendedAction: string;
 }
@@ -46,6 +47,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Cellular Lysis',
       condition: 'Membrane Rupture (Cytolysis)',
+      plainEnglishTip: 'Membrane ruptured from extreme stress — tap Revive & Retry to restart.',
       rootCause:
         'Catastrophic loss of plasma membrane integrity terminated intracellular homeostasis and organelle compartmentalization.',
       recommendedAction:
@@ -59,6 +61,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Osmotic Lysis Risk',
       condition: 'Hypotonic Osmotic Swelling',
+      plainEnglishTip: 'Water is rushing in; switch to Isotonic or upgrade Ion Pumps.',
       rootCause: `Extracellular osmolarity fell to ${metabolic.osmoticPressure.toFixed(0)} mOsm/kg (< 210), driving rapid water influx across the lipid bilayer and stretching membrane tension toward rupture.`,
       recommendedAction:
         'Switch environmental tonicity to Isotonic or Hypertonic, or upgrade Na+/K+ ATPase ion pumps.'
@@ -70,6 +73,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Viral Overload',
       condition: 'Imminent Viral Cytolysis',
+      plainEnglishTip: 'Viruses are multiplying inside the cell; inject Antibodies now.',
       rootCause: `Intracellular viral load reached ${immune.viralLoadInternal.toFixed(0)}/${immune.lysisThreshold}, hijacking host ribosomes to assemble virions at unsustainable rates.`,
       recommendedAction:
         'Inject Antibody/Antibiotic boost immediately to agglutinate extracellular virions and activate macrophages.'
@@ -81,6 +85,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Lactic Acidosis',
       condition: 'Severe Lactic Acidosis',
+      plainEnglishTip: 'Cell is too acidic; inject Oxygen or reduce toxins.',
       rootCause: `Oxygen dropped to ${metabolic.oxygen.toFixed(0)}% while Glucose is ${metabolic.glucose.toFixed(0)} mM, forcing anaerobic glycolysis and lactate accumulation (pH ${metabolic.intracellularPh.toFixed(2)}).`,
       recommendedAction:
         'Inject O2 pipette immediately to restore oxidative phosphorylation and clear lactic acid.'
@@ -92,6 +97,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Thermal Shock',
       condition: 'Hyperthermic Denaturation',
+      plainEnglishTip: 'Cell is overheating; proteins are unfolding. Activate SOX gene or cool down.',
       rootCause: `Core temperature spiked to ${metabolic.temperature.toFixed(1)}°C (> 44°C), unfolding mitochondrial enzymes and destabilizing the phospholipid bilayer.`,
       recommendedAction:
         'Cool the environment or express the Thermostable extremophile gene in DNA Codon Lab.'
@@ -103,6 +109,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: ATP Starvation',
       condition: 'Bioenergetic Collapse',
+      plainEnglishTip: 'Cell is out of energy (ATP); inject Glucose and Oxygen right away.',
       rootCause: `ATP reserves plunged to ${metabolic.atp.toFixed(0)} units, starving Na+/K+ ion pumps and halting active membrane transport.`,
       recommendedAction:
         'Inject both Glucose and O2 pipettes to restart the mitochondrial ATP Synthase turbine.'
@@ -114,6 +121,7 @@ export function diagnoseCell(
       severity: 'critical',
       shortLabel: 'Critical: Toxin Blockade',
       condition: 'ETC Complex IV Inhibition',
+      plainEnglishTip: 'Toxins are blocking energy production; inject Oxygen & Glucose to recover.',
       rootCause: `Respiratory toxin load (${metabolic.toxinLevel.toFixed(0)}%) is blocking mitochondrial electron transport, collapsing the proton motive force (ΔΨ ${metabolic.protonGradient.toFixed(0)}%).`,
       recommendedAction:
         'Inject O2 and Glucose to sustain substrate-level phosphorylation while lysosomes clear the toxin.'
@@ -126,6 +134,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Hypoxia',
       condition: 'Cellular Hypoxia',
+      plainEnglishTip: 'Cell is low on Oxygen; inject O2 so it can make energy cleanly.',
       rootCause: `Oxygen saturation fell to ${metabolic.oxygen.toFixed(0)}% (< 35%), throttling the electron transport chain and shifting metabolism toward lactate.`,
       recommendedAction: 'Inject O2 pipette to restore aerobic respiration.'
     };
@@ -136,6 +145,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Crenation',
       condition: 'Hypertonic Dehydration',
+      plainEnglishTip: 'Cell is shrinking from water loss; switch back to Isotonic.',
       rootCause: `Extracellular osmolarity rose to ${metabolic.osmoticPressure.toFixed(0)} mOsm/kg (> 380), drawing water out of the cytosol and wrinkling the membrane.`,
       recommendedAction: 'Restore Isotonic medium to rehydrate the cell.'
     };
@@ -146,6 +156,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Hypoglycemia',
       condition: 'Substrate Depletion',
+      plainEnglishTip: 'Cell is running low on sugar fuel; inject Glucose.',
       rootCause: `Intracellular glucose dropped to ${metabolic.glucose.toFixed(0)} mM (< 30), limiting pyruvate supply to the Krebs cycle.`,
       recommendedAction: 'Inject Glucose pipette to fuel glycolysis.'
     };
@@ -156,6 +167,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Mild Acidosis',
       condition: 'Proton Buffer Strain',
+      plainEnglishTip: 'Cell is getting slightly acidic; inject Oxygen to clear acid buildup.',
       rootCause: `Intracellular pH drifted to ${metabolic.intracellularPh.toFixed(2)} due to rising lactic acid (${metabolic.lacticAcid.toFixed(1)} mM).`,
       recommendedAction: 'Ensure O2 > 60% so mitochondria oxidize pyruvate aerobically.'
     };
@@ -166,6 +178,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Pathogen Alert',
       condition: 'Active Viral Challenge',
+      plainEnglishTip: 'Viruses are nearby; deploy Antibodies to protect the cell.',
       rootCause: `${immune.virionsExtracellular.length} extracellular virions detected probing membrane receptors (internal load ${immune.viralLoadInternal.toFixed(0)}).`,
       recommendedAction: 'Deploy Antibody boost to neutralize virions before docking.'
     };
@@ -176,6 +189,7 @@ export function diagnoseCell(
       severity: 'warning',
       shortLabel: 'Warning: Hyperthermia',
       condition: 'Elevated Thermal Stress',
+      plainEnglishTip: 'Cell is getting warm; watch ATP or turn on heat-resistant SOX gene.',
       rootCause: `Temperature reached ${metabolic.temperature.toFixed(1)}°C, increasing metabolic ATP burn and membrane fluidity.`,
       recommendedAction: 'Monitor ATP levels or activate Thermostable gene protection.'
     };
@@ -186,6 +200,7 @@ export function diagnoseCell(
     severity: 'optimal',
     shortLabel: 'Optimal Homeostasis',
     condition: 'Balanced Cellular Equilibrium',
+    plainEnglishTip: 'Cell is healthy and balanced! Try injecting nutrients or testing DNA.',
     rootCause: `ATP (${metabolic.atp.toFixed(0)}), pH (${metabolic.intracellularPh.toFixed(2)}), O2 (${metabolic.oxygen.toFixed(0)}%), and osmolarity (${metabolic.osmoticPressure.toFixed(0)} mOsm) are all within physiological range.`,
     recommendedAction: 'Maintain current nutrient balance or run controlled experiments.'
   };

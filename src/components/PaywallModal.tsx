@@ -21,16 +21,17 @@ import {
 } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
 import { MONETIZATION_CONFIG } from '../config/monetizationConfig';
+import { useLanguage } from '../context/LanguageContext';
 
 interface PaywallModalProps {
   theme: 'dark' | 'light';
 }
 
 const PRO_FEATURES = [
-  { icon: Dna, label: 'DNA Codon Lab & CRISPR Gene Editing (All Genes)' },
+  { icon: Dna, label: 'All Pro Genes (HBB Sickle-Cell & SOX Extremophile) in DNA Lab' },
   { icon: Shield, label: 'Immune Defense Warfare Mode (Virions & Macrophages)' },
-  { icon: Target, label: 'All 5 Interactive Bio-Engineering Missions' },
-  { icon: Microscope, label: 'Full Organelle Deep-Dive Inspector (8 Organelles)' },
+  { icon: Target, label: 'Missions 3–5 Bio-Engineering Challenges (Missions 1–2 Free)' },
+  { icon: Microscope, label: 'All 8 Organelles in Deep-Dive Inspector (4 Free Included)' },
   { icon: Layers, label: 'Complete Anatomical & Cellular Diagrams Atlas' },
   { icon: Zap, label: 'High-Speed 2x & 5x Simulation + Extremophile 95°C Vent' },
   { icon: Ban, label: '100% Ad-Free Experience (No Banners or Interstitials)' },
@@ -53,6 +54,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
   const [selectedPlanId, setSelectedPlanId] = useState<string>(
     MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID
   );
+  const { t, dir } = useLanguage();
 
   if (!isPaywallOpen) return null;
 
@@ -68,7 +70,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
   });
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div dir={dir} className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
       <div
         className={`relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border p-5 sm:p-6 flex flex-col gap-4 shadow-2xl ${
           isDark
@@ -100,11 +102,11 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
                 BioCraft Pro
               </h2>
               <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-400/40">
-                ALL ACCESS
+                {t.paywall.allAccess}
               </span>
             </div>
             <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              {paywallReason || 'Unlock the full cellular & genetics engineering lab'}
+              {paywallReason || t.paywall.defaultReason}
             </p>
           </div>
         </div>
@@ -115,13 +117,15 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
             isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
           }`}
         >
-          {PRO_FEATURES.map(({ icon: Icon, label }) => (
-            <div key={label} className="flex items-center gap-2.5 text-xs">
+          {PRO_FEATURES.map(({ icon: Icon }, idx) => (
+            <div key={idx} className="flex items-center gap-2.5 text-xs">
               <div className="flex items-center justify-center w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-400 shrink-0">
                 <Check size={12} strokeWidth={3} />
               </div>
               <Icon size={14} className="text-cyan-400 shrink-0" />
-              <span className={isDark ? 'text-slate-200' : 'text-slate-800'}>{label}</span>
+              <span className={isDark ? 'text-slate-200' : 'text-slate-800'}>
+                {t.paywall.features[idx] ?? PRO_FEATURES[idx].label}
+              </span>
             </div>
           ))}
         </div>
@@ -195,10 +199,10 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
           <Sparkles size={16} />
           <span>
             {isProcessingPurchase
-              ? 'Connecting to Google Play...'
+              ? t.paywall.connectingPlay
               : selectedPlanId === MONETIZATION_CONFIG.INAPP_PRODUCTS.LIFETIME_ID
-              ? 'Buy Lifetime Pro · Unlock Everything'
-              : 'Subscribe Monthly · Unlock Everything'}
+              ? t.paywall.buyLifetime
+              : t.paywall.subscribeMonthly}
           </span>
         </button>
 
@@ -214,7 +218,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
         >
           <PlayCircle size={16} />
           <span>
-            {isWatchingAd ? 'Loading Rewarded Video...' : 'Watch Short Ad · Unlock 15-Min Pro Pass'}
+            {isWatchingAd ? t.paywall.watchingAd : t.paywall.watchAdPass}
           </span>
         </button>
 
@@ -228,7 +232,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
             }`}
           >
             <RotateCcw size={12} />
-            <span>Restore Purchases</span>
+            <span>{t.paywall.restorePurchases}</span>
           </button>
           <span className={isDark ? 'text-slate-500' : 'text-slate-500'}>
             Managed via Google Play

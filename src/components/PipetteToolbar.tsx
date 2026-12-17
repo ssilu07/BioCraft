@@ -18,6 +18,7 @@ import {
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticFeedback } from '../services/HapticService';
 import { ShieldPlus, Droplets, Flame, ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface PipetteToolbarProps {
   onInjectGlucose: () => void;
@@ -69,6 +70,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
   };
 
   const isDark = theme === 'dark';
+  const { t, dir } = useLanguage();
 
   const triggerAction = (toolName: string, action: () => void) => {
     setActiveTool(toolName);
@@ -89,6 +91,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
       )}
 
       <aside
+        dir={dir}
         className={`absolute top-[102px] md:top-20 left-3 z-30 transition-all duration-300 ease-in-out ${
           isCollapsed ? 'translate-x-0' : 'translate-x-0'
         }`}
@@ -108,7 +111,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
             }`}
           >
             <FlaskConical size={18} className="animate-pulse" />
-            <span className="text-xs font-mono font-bold uppercase">Tools</span>
+            <span className="text-xs font-mono font-bold uppercase">{t.pipette.toolsButton}</span>
             <ChevronRight size={14} />
           </button>
         ) : (
@@ -125,7 +128,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
               <span className={`text-[10px] font-mono font-bold uppercase tracking-wider ${
                 isDark ? 'text-cyan-400' : 'text-cyan-700'
               }`}>
-                Pipettes
+                {t.pipette.title}
               </span>
               <button
                 onClick={() => {

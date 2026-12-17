@@ -108,6 +108,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
   return (
     <footer
+      dir="ltr"
       className={`absolute ${isNativeBannerActive ? 'bottom-14' : 'bottom-2.5 sm:bottom-3'} left-2.5 right-2.5 sm:left-3 sm:right-3 z-30 transition-all duration-300 rounded-2xl border p-2 sm:p-3 shadow-2xl backdrop-blur-md ${
         isDark
           ? 'bg-slate-950/85 border-cyan-500/30 text-slate-100'
