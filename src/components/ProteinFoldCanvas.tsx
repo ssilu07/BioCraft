@@ -11,6 +11,7 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { AminoAcidInfo, GeneticsEngine, PRESET_GENES } from '../engine/GeneticsTranslator';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ProteinFoldCanvasProps {
   polypeptide: AminoAcidInfo[];
@@ -34,6 +35,7 @@ export const ProteinFoldCanvas: React.FC<ProteinFoldCanvasProps> = ({
   theme
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { t } = useLanguage();
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -227,6 +229,8 @@ export const ProteinFoldCanvas: React.FC<ProteinFoldCanvasProps> = ({
   return (
     <div
       ref={containerRef}
+      role="img"
+      aria-label={t.proteinFold.canvasLabel}
       onPointerDown={(e) => {
         rotRef.current.isDragging = true;
         rotRef.current.prevX = e.clientX;

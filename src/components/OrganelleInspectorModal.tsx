@@ -12,20 +12,17 @@ import React, { useState } from 'react';
 import {
   X,
   Zap,
-  Activity,
-  Dna,
-  Shield,
   Layers,
   FlaskConical,
   AlertCircle,
   Pill,
   Sparkles,
   ChevronRight,
-  ExternalLink,
   Lock
 } from 'lucide-react';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { useSubscription } from '../context/SubscriptionContext';
+import { useLanguage } from '../context/LanguageContext';
 import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 export type OrganelleId =
@@ -653,12 +650,15 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
 }) => {
   const [activeOrganelle, setActiveOrganelle] = useState<OrganelleId>(selectedOrganelleId);
   const [activeTab, setActiveTab] = useState<'ultrastructure' | 'biochemistry' | 'clinical'>('ultrastructure');
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const { hasProAccess, openPaywall } = useSubscription();
+  const { t, dir } = useLanguage();
 
   // Sync if prop changes
   React.useEffect(() => {
     if (selectedOrganelleId) {
       setActiveOrganelle(selectedOrganelleId);
+      setShowAdvanced(false);
     }
   }, [selectedOrganelleId]);
 
@@ -681,32 +681,41 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
     audioSynth.playAtpChime(1.2);
     onExecuteSimulationAction?.(profile.simulationExperiment.actionType);
   };
+  const simpleText = t.organelleInspector.simpleExplanations[activeOrganelle] ?? profile.tagline;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="organelle-inspector-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl border flex flex-col shadow-2xl transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl overflow-hidden rounded-3xl border flex flex-col shadow-2xl transition-all ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100 shadow-[0_0_60px_rgba(6,182,212,0.3)]'
             : 'bg-white/95 border-slate-300 text-slate-900 shadow-2xl'
         }`}
       >
         {/* Top Header Bar */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-cyan-500/20">
-          <div className="flex items-center gap-3">
+        <div className="flex items-start sm:items-center justify-between gap-2.5 p-4 sm:p-5 border-b border-cyan-500/20">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             <div
-              className="flex items-center justify-center w-11 h-11 rounded-2xl shadow-lg font-bold text-lg text-white"
+              className="flex items-center justify-center w-11 h-11 rounded-2xl shadow-lg font-bold text-lg text-white shrink-0 aspect-square"
               style={{ backgroundColor: profile.color }}
             >
               🔬
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-xl font-extrabold tracking-tight font-sans">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 id="organelle-inspector-title" className="text-base sm:text-xl font-extrabold tracking-tight font-sans leading-tight">
                   {profile.name}
                 </h2>
                 <span
-                  className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider"
+                  className="px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider leading-tight"
                   style={{
                     backgroundColor: `${profile.color}25`,
                     color: profile.color,
@@ -716,7 +725,7 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
                   {profile.category}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 font-mono italic">
+              <p className="text-[11px] sm:text-xs text-slate-400 font-mono italic mt-0.5 leading-snug">
                 {profile.scientificName} • {profile.dimensions}
               </p>
             </div>
@@ -724,12 +733,13 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
 
           <button
             onClick={onClose}
-            className={`p-2 rounded-xl border transition-all ${
+            aria-label={t.organelleInspector.closeLabel}
+            className={`p-2 rounded-xl border transition-all shrink-0 ${
               isDark
                 ? 'bg-slate-900/60 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
                 : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-600 hover:text-slate-900'
             }`}
-            title="Close Inspector"
+            title={t.organelleInspector.closeLabel}
           >
             <X size={18} />
           </button>
@@ -765,8 +775,38 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
           })}
         </div>
 
-        {/* Sub-Tabs: Ultrastructure | Biochemistry | Clinical Pathology */}
-        <div className="flex items-center gap-2 px-4 sm:px-6 pt-3 border-b border-slate-800/40">
+        {/* Simple Explanation (In 1 Line) for Beginners + Collapsible Advanced Details Toggle */}
+        <div className="px-4 sm:px-6 pt-3">
+          <div className={`p-3.5 rounded-2xl border ${
+            isDark
+              ? 'bg-emerald-950/30 border-emerald-500/40 text-emerald-100'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+          }`}>
+            <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400 mb-1">
+              💡 {t.organelleInspector.simpleTitle}
+            </div>
+            <p className="text-xs sm:text-sm font-semibold leading-snug">
+              {simpleText}
+            </p>
+          </div>
+
+          <button
+            onClick={() => setShowAdvanced((v) => !v)}
+            aria-expanded={showAdvanced}
+            className={`mt-2.5 w-full flex items-center justify-between px-3.5 py-2 rounded-xl border text-xs font-bold transition-all ${
+              isDark
+                ? 'bg-slate-900/70 border-slate-700/80 text-cyan-300 hover:bg-slate-800/80'
+                : 'bg-slate-100 border-slate-300 text-cyan-800 hover:bg-slate-200'
+            }`}
+          >
+            <span>🔬 {t.organelleInspector.advancedTitle}</span>
+            <ChevronRight size={15} className={`transition-transform ${showAdvanced ? 'rotate-90' : ''}`} />
+          </button>
+        </div>
+
+        {/* Sub-Tabs: Ultrastructure | Biochemistry | Clinical Pathology (Collapsible) */}
+        {showAdvanced && (
+          <div className="flex items-center gap-2 px-4 sm:px-6 pt-3 border-b border-slate-800/40">
           <button
             onClick={() => setActiveTab('ultrastructure')}
             className={`flex items-center gap-1.5 pb-2 text-xs font-bold border-b-2 transition-all ${
@@ -803,8 +843,10 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
             <span>3. Genetic Diseases & Pharmacology</span>
           </button>
         </div>
+        )}
 
         {/* Modal Scrollable Body */}
+        {showAdvanced && (
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs leading-relaxed">
           {/* TAB 1: Ultrastructure */}
           {activeTab === 'ultrastructure' && (
@@ -988,6 +1030,7 @@ export const OrganelleInspectorModal: React.FC<OrganelleInspectorModalProps> = (
             </div>
           )}
         </div>
+        )}
 
         {/* Bottom Interactive Simulation Action Bar */}
         <div className={`p-4 border-t flex flex-col sm:flex-row items-center justify-between gap-3 ${

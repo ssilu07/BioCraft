@@ -14,6 +14,7 @@ import {
   formatBioCardSummary
 } from '../engine/BioDexRegistry';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useLanguage } from '../context/LanguageContext';
 import {
   X,
   BookOpen,
@@ -65,6 +66,7 @@ export const BioDexModal: React.FC<BioDexModalProps> = ({
   const [activeTab, setActiveTab] = useState<FilterTab>('All');
   const [sharedId, setSharedId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const { t, dir } = useLanguage();
   const isDark = theme === 'dark';
 
   const unlockedCount = Object.keys(unlockedMap).length;
@@ -121,9 +123,17 @@ export const BioDexModal: React.FC<BioDexModalProps> = ({
   const tabs: FilterTab[] = ['All', 'Unlocked', 'Genetic', 'Extremophile', 'Immune', 'Metabolic'];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="biodex-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -146,8 +156,8 @@ export const BioDexModal: React.FC<BioDexModalProps> = ({
               <BookOpen size={20} />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight flex items-center gap-2">
-                <span>Bio-Dex Encyclopedia</span>
+              <h2 id="biodex-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight flex items-center gap-2">
+                <span>{t.biodex.title}</span>
                 <span
                   className={`text-xs font-mono px-2 py-0.5 rounded-full border ${
                     isDark
@@ -155,23 +165,24 @@ export const BioDexModal: React.FC<BioDexModalProps> = ({
                       : 'bg-emerald-100 border-emerald-400 text-emerald-800'
                   }`}
                 >
-                  {unlockedCount} / {BIODEX_ENTRIES.length} Discovered
+                  {unlockedCount} / {BIODEX_ENTRIES.length} {t.biodex.discoveredLabel}
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                Discover rare phenotypes & extremophile strains in live simulation
+                {t.biodex.subtitle}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={t.biodex.closeLabel}
             className={`p-2 rounded-xl border transition-all ${
               isDark
                 ? 'border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white'
                 : 'border-slate-300 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
             }`}
-            title="Close Bio-Dex"
+            title={t.biodex.closeLabel}
           >
             <X size={18} />
           </button>

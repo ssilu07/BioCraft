@@ -18,6 +18,7 @@ import {
 } from '../engine/GeneticsTranslator';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticService } from '../services/HapticService';
+import { useLanguage } from '../context/LanguageContext';
 
 interface CrisprDesignerModalProps {
   isOpen: boolean;
@@ -58,6 +59,7 @@ export const CrisprDesignerModal: React.FC<CrisprDesignerModalProps> = ({
   onExecuteCleavage,
   theme
 }) => {
+  const { t, dir } = useLanguage();
   const isDark = theme === 'dark';
 
   // Convert active mRNA to DNA coding strand (5'->3') for PAM scanning
@@ -131,9 +133,17 @@ export const CrisprDesignerModal: React.FC<CrisprDesignerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="crispr-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
           isDark
             ? 'bg-slate-950/95 border-amber-500/35 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -146,17 +156,18 @@ export const CrisprDesignerModal: React.FC<CrisprDesignerModalProps> = ({
               <Scissors size={20} className="text-amber-400" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                CRISPR-Cas9 gRNA Workbench &amp; Off-Target Analyzer
+              <h2 id="crispr-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight">
+                {t.crispr.title}
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Scan <span className="font-mono font-bold text-amber-400">5&apos;-NGG-3&apos;</span> PAM sites, tune 20-nt guide RNA, and splice Donor Repair Templates
+                {t.crispr.subtitlePrefix} <span className="font-mono font-bold text-amber-400">5&apos;-NGG-3&apos;</span> {t.crispr.subtitleSuffix}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={t.crispr.closeLabel}
             className={`p-2 rounded-xl border transition-all ${
               isDark
                 ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -172,7 +183,7 @@ export const CrisprDesignerModal: React.FC<CrisprDesignerModalProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Target PAM Locus:
+                {t.crispr.targetPam}
               </span>
               {pamSites.map((site, idx) => (
                 <button

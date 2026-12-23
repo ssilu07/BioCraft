@@ -17,8 +17,9 @@ import {
 } from './Bio3DIcons';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticFeedback } from '../services/HapticService';
-import { ShieldPlus, Droplets, Flame, ChevronLeft, ChevronRight, FlaskConical } from 'lucide-react';
+import { ShieldPlus, Droplets, Flame, ChevronLeft, ChevronRight, FlaskConical, AlertCircle } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import type { PipetteHints } from '../utils/hudHelpers';
 
 interface PipetteToolbarProps {
   onInjectGlucose: () => void;
@@ -32,12 +33,13 @@ interface PipetteToolbarProps {
   onSetHeatVent: () => void;
   activePumps: number;
   theme: 'dark' | 'light';
+  hints?: PipetteHints;
   isCollapsed?: boolean;
   onToggleCollapse?: (collapsed: boolean) => void;
   isMobile?: boolean;
 }
 
-export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
+export const PipetteToolbar: React.FC<PipetteToolbarProps> = React.memo(({
   onInjectGlucose,
   onInjectOxygen,
   onInjectToxin,
@@ -49,13 +51,12 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
   onSetHeatVent,
   activePumps,
   theme,
+  hints,
   isCollapsed: controlledCollapsed,
   onToggleCollapse,
   isMobile = false
 }) => {
-  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
-    return typeof window !== 'undefined' ? window.innerWidth < 768 : false;
-  });
+  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(true);
   const [activeTool, setActiveTool] = useState<string | null>(null);
 
   const isCollapsed = controlledCollapsed !== undefined ? controlledCollapsed : internalCollapsed;
@@ -71,6 +72,12 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
 
   const isDark = theme === 'dark';
   const { t, dir } = useLanguage();
+  const hasAnyAlert = Boolean(hints?.hasAnyAlert);
+  const glowGlucose = Boolean(hints?.lowGlucose);
+  const glowOxygen = Boolean(hints?.lowOxygen || hints?.lowPh);
+  const glowAntibiotic = Boolean(hints?.highToxin || hints?.viralAlert);
+
+  const primaryHintLabel = hints?.primaryHintKey ? t.hints[hints.primaryHintKey] : null;
 
   const triggerAction = (toolName: string, action: () => void) => {
     setActiveTool(toolName);
@@ -82,19 +89,17 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
 
   return (
     <>
-      {/* Mobile Backdrop when open */}
+      {/* Mobile Backdrop when open (light dim only so WebGL cell stays sharp) */}
       {isMobile && !isCollapsed && (
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-25 animate-fade-in"
+          className="fixed inset-0 bg-black/25 z-25"
           onClick={() => handleToggle(true)}
         />
       )}
 
       <aside
         dir={dir}
-        className={`absolute top-[102px] md:top-20 left-3 z-30 transition-all duration-300 ease-in-out ${
-          isCollapsed ? 'translate-x-0' : 'translate-x-0'
-        }`}
+        className="fixed top-[116px] sm:top-[118px] start-2.5 sm:start-3 z-30 transition-all duration-300 ease-in-out"
       >
         {/* Collapsed Pill Button */}
         {isCollapsed ? (
@@ -103,64 +108,78 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
               handleToggle(false);
               audioSynth.playNucleotideClick('C');
             }}
-            title="Open Pipette Tool Drawer"
-            className={`flex items-center gap-2 px-3 py-2.5 rounded-2xl shadow-xl border backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
-              isDark
-                ? 'bg-slate-900/90 border-cyan-500/40 text-cyan-300'
-                : 'bg-white/95 border-cyan-600/40 text-cyan-800 shadow-slate-200'
+            aria-label={t.pipette.toolsButton}
+            title={primaryHintLabel ? `${t.pipette.toolsButton} · ${primaryHintLabel}` : t.pipette.toolsButton}
+            className={`relative flex items-center gap-1.5 px-3 h-10 rounded-2xl shadow-xl border backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
+              hasAnyAlert
+                ? isDark
+                  ? 'bg-slate-950/92 border-amber-400/70 text-amber-200 eco-surface-dark'
+                  : 'bg-white/97 border-amber-500 text-amber-900 shadow-amber-200 eco-surface-light'
+                : isDark
+                ? 'bg-slate-950/88 border-cyan-500/35 text-cyan-300 eco-surface-dark'
+                : 'bg-white/95 border-cyan-600/35 text-cyan-800 shadow-slate-200 eco-surface-light'
             }`}
           >
-            <FlaskConical size={18} className="animate-pulse" />
+            <FlaskConical size={16} className={hasAnyAlert ? 'text-amber-400 animate-status-soft' : ''} />
             <span className="text-xs font-mono font-bold uppercase">{t.pipette.toolsButton}</span>
-            <ChevronRight size={14} />
+            {hasAnyAlert && hints && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-400 text-[10px] font-mono font-black animate-status-soft">
+                <AlertCircle size={10} />
+                {hints.alertCount}
+              </span>
+            )}
+            <ChevronRight size={13} className={dir === 'rtl' ? 'rotate-180' : ''} />
           </button>
         ) : (
           /* Expanded Drawer */
           <div
-            className={`flex flex-col gap-2 p-2 rounded-2xl border backdrop-blur-md shadow-2xl max-h-[calc(100dvh-230px)] md:max-h-[calc(100vh-260px)] overflow-y-auto transition-all ${
+            style={{ maxHeight: 'calc(100dvh - 246px - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
+            className={`flex flex-col items-center gap-1.5 p-2 rounded-2xl border backdrop-blur-md shadow-2xl overflow-y-auto transition-all w-[62px] ${
               isDark
-                ? 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
-                : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-300'
+                ? 'bg-slate-950/92 border-cyan-500/40 text-slate-100 eco-surface-dark'
+                : 'bg-white/96 border-slate-300 text-slate-900 shadow-slate-300 eco-surface-light'
             }`}
           >
             {/* Header with Collapse Button */}
-            <div className="flex items-center justify-between pb-1 px-1 border-b border-cyan-500/20">
-              <span className={`text-[10px] font-mono font-bold uppercase tracking-wider ${
-                isDark ? 'text-cyan-400' : 'text-cyan-700'
-              }`}>
-                {t.pipette.title}
-              </span>
+            <div className="w-full flex items-center justify-center pb-1 border-b border-cyan-500/20">
               <button
                 onClick={() => {
                   handleToggle(true);
                   audioSynth.playNucleotideClick('A');
                 }}
-                className={`p-1 rounded-lg transition-all ${
-                  isDark ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-200 text-slate-600'
+                className={`w-full flex items-center justify-center py-1 rounded-lg transition-all ${
+                  isDark ? 'hover:bg-slate-800 text-cyan-400' : 'hover:bg-slate-200 text-cyan-700'
                 }`}
                 title="Minimize Pipette Drawer"
+                aria-label="Minimize Pipette Drawer"
               >
-                <ChevronLeft size={14} />
+                <ChevronLeft size={15} className={dir === 'rtl' ? 'rotate-180' : ''} />
               </button>
             </div>
 
           {/* Tools Grid */}
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col items-center gap-1.5">
             {/* Glucose */}
             <button
               onClick={() => triggerAction('glucose', onInjectGlucose)}
               title="Inject Glucose (C6H12O6)"
+              aria-label="Inject Glucose"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'glucose'
                   ? 'bg-cyan-500/30 border-cyan-400 scale-95'
+                  : glowGlucose
+                  ? 'bg-cyan-500/20 border-cyan-400 ring-2 ring-cyan-400/70 animate-hint-glow'
                   : isDark
                   ? 'bg-slate-900/70 border-slate-800 hover:border-cyan-400 hover:bg-slate-800'
                   : 'bg-slate-100 border-slate-300 hover:border-cyan-500 hover:bg-slate-200'
               }`}
             >
               <Glucose3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-cyan-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                +30 Glucose
+              {glowGlucose && (
+                <span className="absolute -top-1 -end-1 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-slate-950 animate-status-soft" />
+              )}
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-cyan-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.glucose}
               </span>
             </button>
 
@@ -168,17 +187,23 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
             <button
               onClick={() => triggerAction('oxygen', onInjectOxygen)}
               title="Diffuse Oxygen (O2)"
+              aria-label="Inject Oxygen"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'oxygen'
                   ? 'bg-sky-500/30 border-sky-400 scale-95'
+                  : glowOxygen
+                  ? 'bg-sky-500/20 border-sky-400 ring-2 ring-sky-400/70 animate-hint-glow'
                   : isDark
                   ? 'bg-slate-900/70 border-slate-800 hover:border-sky-400 hover:bg-slate-800'
                   : 'bg-slate-100 border-slate-300 hover:border-sky-500 hover:bg-slate-200'
               }`}
             >
               <Oxygen3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-sky-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                +25% Oxygen
+              {glowOxygen && (
+                <span className="absolute -top-1 -end-1 w-2.5 h-2.5 rounded-full bg-sky-400 border border-slate-950 animate-status-soft" />
+              )}
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-sky-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.oxygen}
               </span>
             </button>
 
@@ -186,6 +211,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
             <button
               onClick={() => triggerAction('toxin', onInjectToxin)}
               title="Inject Respiratory Toxin / Acid"
+              aria-label="Inject Toxin"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'toxin'
                   ? 'bg-rose-500/30 border-rose-400 scale-95'
@@ -195,26 +221,32 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
               }`}
             >
               <Toxin3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-rose-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                +Toxin / Acid
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-rose-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.toxin}
               </span>
             </button>
 
-            {/* Antibiotic */}
+            {/* Antibiotic / Detox */}
             <button
               onClick={() => triggerAction('antibiotic', onInjectAntibiotic)}
               title="Inject Antibiotics & Boost Antibodies"
+              aria-label="Deploy Antibodies"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'antibiotic'
                   ? 'bg-purple-500/30 border-purple-400 scale-95'
+                  : glowAntibiotic
+                  ? 'bg-purple-500/25 border-purple-400 ring-2 ring-amber-400/80 animate-hint-glow'
                   : isDark
                   ? 'bg-slate-900/70 border-slate-800 hover:border-purple-400 hover:bg-slate-800'
                   : 'bg-slate-100 border-slate-300 hover:border-purple-500 hover:bg-slate-200'
               }`}
             >
               <Antibiotic3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-purple-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                Antibodies + Antibiotic
+              {glowAntibiotic && (
+                <span className="absolute -top-1 -end-1 w-2.5 h-2.5 rounded-full bg-amber-400 border border-slate-950 animate-status-soft" />
+              )}
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-purple-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.antibodies}
               </span>
             </button>
 
@@ -222,6 +254,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
             <button
               onClick={() => triggerAction('virus', () => onDropVirion('coronavirus'))}
               title="Drop Virions (+5 Virions)"
+              aria-label="Drop Virions"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'virus'
                   ? 'bg-red-500/30 border-red-400 scale-95'
@@ -231,8 +264,8 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
               }`}
             >
               <Virus3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-red-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                +5 Virions Swarm
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-red-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.virions}
               </span>
             </button>
 
@@ -240,6 +273,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
             <button
               onClick={() => triggerAction('crispr', onActivateCrispr)}
               title="CRISPR-Cas9 Gene Scalpel"
+              aria-label="CRISPR Gene Surgery"
               className={`group relative flex items-center justify-center w-10 h-10 rounded-xl transition-all border ${
                 activeTool === 'crispr'
                   ? 'bg-amber-500/30 border-amber-400 scale-95'
@@ -249,8 +283,8 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
               }`}
             >
               <Crispr3DIcon size={24} />
-              <span className="hidden sm:block absolute left-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-amber-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
-                CRISPR Gene Surgery
+              <span className="hidden sm:block absolute start-12 whitespace-nowrap px-2 py-1 text-[11px] font-medium rounded-lg bg-slate-900 text-white border border-amber-500/40 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none shadow-xl z-40">
+                {t.feedback.crispr}
               </span>
             </button>
           </div>
@@ -304,4 +338,6 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = ({
       </aside>
     </>
   );
-};
+});
+
+PipetteToolbar.displayName = 'PipetteToolbar';

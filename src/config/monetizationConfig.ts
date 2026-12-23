@@ -2,14 +2,11 @@
  * monetizationConfig.ts
  * Centralized AdMob & Google Play Subscription Configuration for BioCraft.
  *
- * NOTE FOR RELEASE:
- * 1. Replace the Test Ad Unit IDs below with your real AdMob Ad Unit IDs.
- * 2. Replace `admob_app_id` in `android/app/src/main/res/values/strings.xml` with your real AdMob App ID.
- * 3. Set `USE_TEST_ADS = false` before publishing to Google Play.
+ * Production AdMob Ad Unit IDs are configured below (`USE_TEST_ADS: false`).
  */
 
 export const MONETIZATION_CONFIG = {
-  // Production mode with real AdMob IDs
+  // Production AdMob ads enabled for Play Store release
   USE_TEST_ADS: false,
 
   // Real Android AdMob Ad Unit IDs
@@ -19,8 +16,10 @@ export const MONETIZATION_CONFIG = {
     ANDROID_REWARDED: 'ca-app-pub-1811294933992844/1233578543',
   },
 
-  // Minimum seconds between Interstitial Ads so gameplay stays smooth
-  INTERSTITIAL_COOLDOWN_MS: 90 * 1000,
+  // Interstitial pacing controls (respectful UX + policy-safe, never interrupts rapid navigation)
+  INTERSTITIAL_COOLDOWN_MS: 180 * 1000,
+  INTERSTITIAL_FIRST_DELAY_MS: 90 * 1000,
+  INTERSTITIAL_MIN_ACTIONS: 4,
 
   // Rewarded Ad temporary Pro Pass duration (15 minutes)
   REWARDED_TRIAL_DURATION_MS: 15 * 60 * 1000,
@@ -33,14 +32,14 @@ export const MONETIZATION_CONFIG = {
     LIFETIME_ID: 'biocraft_pro_lifetime',
   },
 
-  // Fallback display prices when offline or testing in browser
+  // Plan metadata (prices are always fetched live from Google Play in the user's local currency)
   FALLBACK_PLANS: [
     {
       productId: 'biocraft_pro_lifetime',
       productType: 'inapp' as const,
       title: 'BioCraft Pro Lifetime',
       badge: 'ONE-TIME · LIFETIME ACCESS',
-      formattedPrice: '₹699',
+      formattedPrice: '',
       periodLabel: 'one-time',
       subtext: 'Pay once · Unlock all Pro features forever',
     },
@@ -49,7 +48,7 @@ export const MONETIZATION_CONFIG = {
       productType: 'subs' as const,
       title: 'BioCraft Pro Monthly',
       badge: 'FLEXIBLE MONTHLY',
-      formattedPrice: '₹99',
+      formattedPrice: '',
       periodLabel: '/ month',
       subtext: 'Billed monthly · Cancel anytime on Google Play',
     },

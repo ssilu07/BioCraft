@@ -12,6 +12,7 @@ import { ShieldPlus, Sparkles, Biohazard, RotateCcw, Users } from 'lucide-react'
 import { TissueState } from '../engine/ImmuneSystemEngine';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticService } from '../services/HapticService';
+import { useLanguage } from '../context/LanguageContext';
 
 interface TissueCommandStripProps {
   tissueState: TissueState;
@@ -22,7 +23,7 @@ interface TissueCommandStripProps {
   theme: 'dark' | 'light';
 }
 
-export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
+export const TissueCommandStrip: React.FC<TissueCommandStripProps> = React.memo(({
   tissueState,
   onDeployMacrophages,
   onTriggerInterferon,
@@ -30,6 +31,7 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
   onResetTissue,
   theme
 }) => {
+  const { t, dir } = useLanguage();
   const isDark = theme === 'dark';
   const integrityColor =
     tissueState.tissueIntegrity >= 75
@@ -40,19 +42,20 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
 
   return (
     <div
-      className={`absolute top-36 sm:top-28 left-1/2 -translate-x-1/2 z-30 w-[92vw] md:max-w-lg rounded-2xl border px-3 py-2 backdrop-blur-md shadow-2xl transition-all ${
+      dir={dir}
+      className={`w-[min(34rem,calc(100vw-16px))] rounded-2xl border px-3 py-1.5 backdrop-blur-md shadow-xl transition-all ${
         isDark
-          ? 'bg-slate-950/88 border-emerald-500/35 text-slate-100'
-          : 'bg-white/95 border-emerald-500/40 text-slate-900 shadow-slate-200/80'
+          ? 'bg-slate-950/90 border-emerald-500/35 text-slate-100 eco-surface-dark'
+          : 'bg-white/95 border-emerald-500/40 text-slate-900 shadow-slate-200/80 eco-surface-light'
       }`}
     >
       {/* Top Row: Live Counts + Integrity Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-500/20">
         <div className="flex items-center gap-1.5 text-[11px] font-bold">
           <Users size={14} className="text-emerald-400" />
-          <span className="uppercase tracking-wider text-emerald-400">Tissue Swarm</span>
+          <span className="uppercase tracking-wider text-emerald-400">{t.tissue.title}</span>
           {tissueState.interferonTimer > 0 && (
-            <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 text-[10px] font-mono animate-pulse">
+            <span className="px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 text-[10px] font-mono animate-status-soft">
               IFN-γ {tissueState.interferonTimer.toFixed(1)}s
             </span>
           )}
@@ -60,23 +63,23 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
 
         <div className="flex items-center gap-2 sm:gap-3 text-[11px] font-mono">
           <span className="text-emerald-400 font-bold">
-            Healthy: {tissueState.healthyCount}
+            {t.tissue.healthy}: {tissueState.healthyCount}
           </span>
           <span className="text-amber-400 font-bold">
-            Infected: {tissueState.infectedCount}
+            {t.tissue.infected}: {tissueState.infectedCount}
           </span>
           <span className="text-rose-400 font-bold">
-            Cleared: {tissueState.clearedCount}
+            {t.tissue.cleared}: {tissueState.clearedCount}
           </span>
           <span className="text-indigo-400 font-bold">
-            Macro: {tissueState.activeMacrophages}
+            {t.tissue.macro}: {tissueState.activeMacrophages}
           </span>
         </div>
 
         {/* Tissue Integrity Bar */}
         <div className="flex items-center gap-2 min-w-[120px]">
           <span className={`text-[10px] font-mono uppercase ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-            Integrity
+            {t.tissue.integrity}
           </span>
           <div className={`w-20 h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
             <div
@@ -86,6 +89,11 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
           </div>
           <span className="text-[11px] font-mono font-bold">{tissueState.tissueIntegrity}%</span>
         </div>
+      </div>
+
+      {/* Clear 1-line goal */}
+      <div className={`text-[10px] text-center pt-1 leading-tight ${isDark ? 'text-cyan-200/85' : 'text-slate-600'}`}>
+        {t.objectiveHints.tissue_swarm}
       </div>
 
       {/* Bottom Row: Quick-Action Immune Buttons */}
@@ -100,7 +108,7 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:brightness-110 text-white text-xs font-semibold shadow-sm transition-all active:scale-95"
           >
             <ShieldPlus size={13} />
-            <span>Deploy Macrophages</span>
+            <span>{t.tissue.deployMacrophages}</span>
           </button>
 
           <button
@@ -112,7 +120,7 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-cyan-600 to-sky-600 hover:brightness-110 text-white text-xs font-semibold shadow-sm transition-all active:scale-95"
           >
             <Sparkles size={13} />
-            <span>Interferon Wave</span>
+            <span>{t.tissue.interferonWave}</span>
           </button>
 
           <button
@@ -124,7 +132,7 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:brightness-110 text-white text-xs font-semibold shadow-sm transition-all active:scale-95"
           >
             <Biohazard size={13} />
-            <span>Outbreak</span>
+            <span>{t.tissue.outbreak}</span>
           </button>
         </div>
 
@@ -141,9 +149,11 @@ export const TissueCommandStrip: React.FC<TissueCommandStripProps> = ({
           }`}
         >
           <RotateCcw size={12} />
-          <span>Reset Tissue</span>
+          <span>{t.tissue.resetTissue}</span>
         </button>
       </div>
     </div>
   );
-};
+});
+
+TissueCommandStrip.displayName = 'TissueCommandStrip';

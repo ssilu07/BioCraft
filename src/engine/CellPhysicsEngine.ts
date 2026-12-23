@@ -302,8 +302,6 @@ export class CellPhysicsEngine {
    * Cytoplasmic cyclosis streaming & membrane bounce
    */
   private updateCytosolParticles(dt: number): void {
-    const time = Date.now() * 0.001;
-
     for (let i = 0; i < this.cytosolParticles.length; i++) {
       const p = this.cytosolParticles[i];
 

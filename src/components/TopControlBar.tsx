@@ -1,15 +1,15 @@
 /**
  * TopControlBar.tsx
- * Top Navigation & Simulation Orchestrator Bar:
- * - Dual-Theme Switcher (Dark Cyber-Navy vs Light Clinical Bio-Lab)
- * - Mobile-First Responsive Layout (Never Congested, Adaptive Buttons)
- * - Mode Switcher: [Cell Sandbox] | [DNA Codon Lab] | [Immune Defense]
- * - Multi-scale Virtual Zoom Slider (10x -> 100x -> 1000x)
- * - Simulation Speeds & Sound Mute Toggle
+ * Minimal, Progressive-Disclosure Game HUD Top Bar:
+ * 1. Home / Active Mode Badge
+ * 2. 3 Compact Color-Coded Live Mini Vitals Pills (ATP, Health, O₂/pH)
+ * 3. Play/Pause + Speed Toggle (Pro-gated)
+ * 4. Single More (⋮) Popover for secondary controls, zoom, modes, settings & modals
  */
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
+  Home,
   Play,
   Pause,
   RotateCcw,
@@ -28,30 +28,38 @@ import {
   BookOpen,
   Flame,
   LineChart,
-  MoreHorizontal,
+  MoreVertical,
   Users,
   Scissors,
   Box,
   FlaskConical,
-  ChevronDown,
   X,
   HelpCircle,
   Cpu,
-  Globe
+  Globe,
+  Zap,
+  HeartPulse,
+  Wind,
 } from 'lucide-react';
-import { Dna3DIcon } from './Bio3DIcons';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { hapticFeedback } from '../services/HapticService';
 import { useSubscription } from '../context/SubscriptionContext';
 import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 import { GraphicsQualityMode } from '../engine/Bio3DRenderer';
 import { useLanguage } from '../context/LanguageContext';
 import { LanguageCode } from '../i18n/translations';
+import { VitalTone, VitalTones } from '../utils/hudHelpers';
 
 export type SimulationMode = 'sandbox' | 'dna_lab' | 'immune_defense' | 'tissue_swarm';
 
 interface TopControlBarProps {
   activeMode: SimulationMode;
   onSelectMode: (mode: SimulationMode) => void;
+  onOpenHub: () => void;
+  atpValue: number;
+  oxygenValue: number;
+  phValue: number;
+  vitalTones: VitalTones;
   speed: number;
   onSetSpeed: (speed: number) => void;
   isPaused: boolean;
@@ -74,7 +82,6 @@ interface TopControlBarProps {
   bioDexTotal: number;
   dailyStreak: number;
   isDailyActive?: boolean;
-  activeMissionTitle?: string;
   missionProgress?: number;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
@@ -83,9 +90,30 @@ interface TopControlBarProps {
   onToggleQuality?: () => void;
 }
 
-export const TopControlBar: React.FC<TopControlBarProps> = ({
+const getToneClasses = (tone: VitalTone, isDark: boolean): string => {
+  if (tone === 'critical') {
+    return isDark
+      ? 'bg-rose-950/85 border-rose-500/60 text-rose-300'
+      : 'bg-rose-50 border-rose-400 text-rose-800';
+  }
+  if (tone === 'warning') {
+    return isDark
+      ? 'bg-amber-950/80 border-amber-500/50 text-amber-300'
+      : 'bg-amber-50 border-amber-400 text-amber-800';
+  }
+  return isDark
+    ? 'bg-emerald-950/65 border-emerald-500/35 text-emerald-300'
+    : 'bg-emerald-50 border-emerald-300 text-emerald-800';
+};
+
+export const TopControlBar: React.FC<TopControlBarProps> = React.memo(({
   activeMode,
   onSelectMode,
+  onOpenHub,
+  atpValue,
+  oxygenValue,
+  phValue,
+  vitalTones,
   speed,
   onSetSpeed,
   isPaused,
@@ -108,25 +136,55 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
   bioDexTotal,
   dailyStreak,
   isDailyActive = false,
-  activeMissionTitle,
   missionProgress = 0,
   theme,
   onToggleTheme,
   onOpenGuide,
   qualityMode = 'high',
-  onToggleQuality
+  onToggleQuality,
 }) => {
   const isDark = theme === 'dark';
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [desktopLabSuiteOpen, setDesktopLabSuiteOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const { hasProAccess, isSubscribed, trialRemainingSeconds, openPaywall } = useSubscription();
   const { language, setLanguage, t, dir } = useLanguage();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (event: PointerEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    window.addEventListener('keydown', handleKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside);
+      window.removeEventListener('keydown', handleKey, true);
+    };
+  }, [menuOpen]);
 
   const cycleLanguage = () => {
     const order: LanguageCode[] = ['en', 'ar', 'hi'];
     const next = order[(order.indexOf(language) + 1) % order.length];
     setLanguage(next);
     audioSynth.playNucleotideClick('A');
+    hapticFeedback('light');
+  };
+
+  const cycleSpeed = () => {
+    const speeds = [0.5, 1.0, 2.0];
+    const currentIdx = speeds.indexOf(speed);
+    const next = speeds[(currentIdx + 1) % speeds.length];
+    audioSynth.playNucleotideClick('T');
+    hapticFeedback('light');
+    onSetSpeed(next);
   };
 
   const formatTrialTime = (secs: number) => {
@@ -135,741 +193,520 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const modeMeta: Record<SimulationMode, { label: string; Icon: React.ComponentType<{ size?: number; className?: string }>; accent: string }> = {
+    sandbox: { label: t.nav.cell, Icon: Activity, accent: 'text-cyan-400' },
+    dna_lab: { label: t.nav.dna, Icon: Dna, accent: 'text-amber-400' },
+    immune_defense: { label: t.nav.immune, Icon: Shield, accent: 'text-rose-400' },
+    tissue_swarm: { label: t.nav.tissue, Icon: Users, accent: 'text-emerald-400' },
+  };
+  const activeModeMeta = modeMeta[activeMode];
+  const ModeIcon = activeModeMeta.Icon;
+
+  const healthLabel =
+    vitalTones.healthStatusKey === 'critical'
+      ? t.hud.critical
+      : vitalTones.healthStatusKey === 'warning'
+      ? t.hud.warning
+      : t.hud.optimal;
+
+  const closeAndRun = (action: () => void) => {
+    setMenuOpen(false);
+    audioSynth.playNucleotideClick('C');
+    hapticFeedback('light');
+    action();
+  };
+
   return (
     <header
-      className={`absolute top-2.5 left-2.5 right-2.5 z-40 flex items-center justify-between gap-1 sm:gap-2 px-2 sm:px-3 py-2 rounded-2xl border backdrop-blur-md shadow-2xl transition-all ${
+      dir={dir}
+      className={`fixed top-2 left-2 right-2 sm:top-2.5 sm:left-3 sm:right-3 z-40 h-12 sm:h-[52px] flex items-center justify-between gap-1 sm:gap-2 px-1.5 sm:px-2.5 rounded-2xl border backdrop-blur-md shadow-xl transition-colors ${
         isDark
-          ? 'bg-slate-950/85 border-cyan-500/30 text-slate-100'
-          : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-200'
+          ? 'bg-slate-950/88 border-cyan-500/25 text-slate-100 eco-surface-dark'
+          : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-200/80 eco-surface-light'
       }`}
     >
-      {/* Brand & Logo */}
-      <div className="flex items-center gap-2 shrink-0">
-        <div className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden border ${
-          isDark
-            ? 'bg-gradient-to-br from-cyan-950 to-slate-900 border-cyan-400/40 shadow-[0_0_12px_rgba(6,182,212,0.4)]'
-            : 'bg-gradient-to-br from-cyan-100 to-white border-cyan-600/40 shadow-sm'
-        }`}>
-          <img src="/icon.png" alt="BioCraft Icon" className="w-full h-full object-cover" />
-        </div>
-        <div>
-          <h1 className="text-xs sm:text-base font-extrabold tracking-tight flex items-center gap-1.5 font-sans">
-            <span className={isDark ? 'text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-200 to-lime-300' : 'text-cyan-900'}>
-              BioCraft
-            </span>
-            <span className="hidden 2xl:inline text-[9px] font-mono px-1 py-0.5 rounded bg-cyan-900/30 text-cyan-400 border border-cyan-500/30 font-bold uppercase">
-              3D Bio
-            </span>
-          </h1>
+      {/* GROUP 1: Home Button + Active Mode Badge */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <button
+          onClick={() => {
+            audioSynth.playNucleotideClick('A');
+            hapticFeedback('light');
+            onOpenHub();
+          }}
+          aria-label={t.hud.home}
+          title={t.hud.home}
+          className={`flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-xl border transition-all active:scale-95 ${
+            isDark
+              ? 'bg-slate-900/90 hover:bg-slate-800 border-cyan-500/30 text-cyan-300'
+              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-cyan-800'
+          }`}
+        >
+          <Home size={16} />
+        </button>
+
+        <div
+          className={`hidden sm:flex items-center gap-1.5 px-2.5 h-9 rounded-xl border text-xs font-extrabold whitespace-nowrap ${
+            isDark
+              ? 'bg-slate-900/75 border-slate-700/80 text-slate-100'
+              : 'bg-slate-100/90 border-slate-300 text-slate-900'
+          }`}
+        >
+          <ModeIcon size={14} className={activeModeMeta.accent} />
+          <span>{activeModeMeta.label}</span>
         </div>
       </div>
 
-      {/* Mode Switcher */}
-      <nav className={`flex items-center gap-0.5 p-0.5 rounded-xl border ${
-        isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100 border-slate-200'
-      }`}>
-        <button
-          onClick={() => {
-            onSelectMode('sandbox');
-            audioSynth.playNucleotideClick('A');
-          }}
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-            activeMode === 'sandbox'
-              ? 'bg-gradient-to-r from-cyan-600 to-blue-600 text-white shadow-md'
-              : isDark
-              ? 'text-slate-400 hover:text-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Activity size={13} />
-          <span className="hidden md:inline">{t.nav.cell}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            onSelectMode('dna_lab');
-            audioSynth.playNucleotideClick('G');
-          }}
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-            activeMode === 'dna_lab'
-              ? 'bg-gradient-to-r from-amber-600 to-rose-600 text-white shadow-md'
-              : isDark
-              ? 'text-slate-400 hover:text-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Dna size={13} />
-          <span className="hidden md:inline">{t.nav.dna}</span>
-        </button>
-
-        <button
-          onClick={() => {
-            onSelectMode('immune_defense');
-            audioSynth.playNucleotideClick('U');
-          }}
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-            activeMode === 'immune_defense'
-              ? 'bg-gradient-to-r from-red-600 to-purple-600 text-white shadow-md'
-              : isDark
-              ? 'text-slate-400 hover:text-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Shield size={13} />
-          <span className="hidden md:inline">{t.nav.immune}</span>
-          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
-        </button>
-
-        <button
-          onClick={() => {
-            onSelectMode('tissue_swarm');
-            audioSynth.playNucleotideClick('C');
-          }}
-          title="Multi-Cell Tissue & Macrophage Swarm Mode"
-          className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-            activeMode === 'tissue_swarm'
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md'
-              : isDark
-              ? 'text-slate-400 hover:text-slate-200'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <Users size={13} />
-          <span className="hidden lg:inline">{t.nav.tissue}</span>
-        </button>
-      </nav>
-
-      {/* Scale Zoom Pills (Desktop/Tablet inline; Mobile inside Lab Menu) */}
-      <div className={`hidden md:flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-0.5 sm:py-1 rounded-xl border text-[10px] sm:text-[11px] font-mono ${
-        isDark ? 'bg-slate-950/70 border-slate-800' : 'bg-slate-100 border-slate-200'
-      }`}>
-        <button
-          onClick={() => {
-            onSetZoom(10);
-            audioSynth.playNucleotideClick('A');
-          }}
-          className={`px-1 sm:px-1.5 py-0.5 rounded font-bold transition-all ${
-            zoomScale <= 25
-              ? isDark
-                ? 'bg-cyan-500/30 text-cyan-400 border border-cyan-400/50 shadow-sm'
-                : 'bg-cyan-600 text-white shadow-sm'
-              : isDark
-              ? 'text-slate-400 hover:text-cyan-400'
-              : 'text-slate-600 hover:text-cyan-700'
-          }`}
-          title="Macro Scale (10x): Petri dish & blood vessel overview"
-        >
-          10×
-        </button>
-        <button
-          onClick={() => {
-            onSetZoom(100);
-            audioSynth.playNucleotideClick('T');
-          }}
-          className={`px-1 sm:px-1.5 py-0.5 rounded font-bold transition-all ${
-            zoomScale > 25 && zoomScale < 300
-              ? isDark
-                ? 'bg-cyan-500/30 text-cyan-400 border border-cyan-400/50 shadow-sm'
-                : 'bg-cyan-600 text-white shadow-sm'
-              : isDark
-              ? 'text-slate-400 hover:text-cyan-400'
-              : 'text-slate-600 hover:text-cyan-700'
-          }`}
-          title="Cellular Scale (100x): Living cell, organelles & membrane"
-        >
-          100×
-        </button>
-        <button
-          onClick={() => {
-            onSetZoom(1000);
-            audioSynth.playNucleotideClick('G');
-          }}
-          className={`px-1 sm:px-1.5 py-0.5 rounded font-bold transition-all ${
-            zoomScale >= 300
-              ? isDark
-                ? 'bg-cyan-500/30 text-cyan-400 border border-cyan-400/50 shadow-sm'
-                : 'bg-cyan-600 text-white shadow-sm'
-              : isDark
-              ? 'text-slate-400 hover:text-cyan-400'
-              : 'text-slate-600 hover:text-cyan-700'
-          }`}
-          title="Nanoscale (1000x): DNA Double Helix & Ribosome Codon Translation"
-        >
-          1000×
-        </button>
-      </div>
-
-      {/* Bio Atlas & Mission Buttons */}
-      <div className="flex items-center gap-1.5">
-        {/* Organelles Inspector Button (Desktop/Tablet) */}
-        <button
-          onClick={onOpenOrganelles}
-          title="Open Organelle Deep-Dive Inspector & Biochemistry"
-          className={`hidden md:flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
+      {/* GROUP 2: 3 Compact Live Mini Vitals Pills (ATP, Health, O₂/pH) */}
+      <div
+        aria-label="Live Cell Vitals"
+        className="flex items-center justify-center gap-1 sm:gap-1.5 min-w-0 flex-1 overflow-hidden px-0.5"
+      >
+        {/* Vital 1: ATP */}
+        <div
+          title={`ATP (${t.hud.metricSublabels.atp}): ${atpValue.toFixed(0)}%`}
+          className={`flex items-center gap-1 px-1.5 sm:px-2.5 h-8 sm:h-8 rounded-xl border text-[10px] sm:text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0 transition-colors ${getToneClasses(
+            vitalTones.atpTone,
             isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-amber-500/30 text-amber-300'
-              : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-900'
-          }`}
+          )}`}
         >
-          <Layers size={13} className="text-amber-500" />
-          <span className="hidden 2xl:inline">Organelles</span>
-        </button>
-
-        {/* Bio Atlas Button (Desktop/Tablet) */}
-        <button
-          onClick={onOpenAtlas}
-          title="Open Biological Atlas & Chemical Diagrams"
-          className={`hidden md:flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-            isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-cyan-500/30 text-cyan-300'
-              : 'bg-cyan-50 hover:bg-cyan-100 border-cyan-300 text-cyan-800'
-          }`}
-        >
-          <Sparkles size={13} className="text-cyan-500" />
-          <span className="hidden 2xl:inline">Atlas</span>
-          {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
-        </button>
-
-        {/* Missions Button (Desktop/Tablet) */}
-        <button
-          onClick={onOpenMissions}
-          title="Open Biological Missions"
-          className="hidden md:flex items-center gap-1.5 px-2 py-1 rounded-xl bg-gradient-to-r from-indigo-900/60 to-purple-900/60 border border-indigo-500/40 text-xs font-semibold text-indigo-200 hover:scale-102 transition-all shadow-sm"
-        >
-          <Target size={13} className="text-indigo-400" />
-          <span className="hidden 2xl:inline truncate max-w-[90px]">
-            {activeMissionTitle || 'Missions'}
-          </span>
-          <div className="w-6 sm:w-8 h-1 rounded-full bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-cyan-400 transition-all duration-300"
-              style={{ width: `${missionProgress}%` }}
-            />
-          </div>
-        </button>
-
-        {/* Desktop Phase 2/3 Buttons: inline on 2xl+ screens, grouped in Lab Suite on md..xl */}
-        <div className="hidden md:flex items-center gap-1.5">
-          <button
-            onClick={onOpenBioDex}
-            title="Open Bio-Dex Strain Encyclopedia"
-            className={`hidden 2xl:flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-              isDark
-                ? 'bg-slate-900/80 hover:bg-slate-800 border-emerald-500/35 text-emerald-300'
-                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
-            }`}
-          >
-            <BookOpen size={13} className="text-emerald-400" />
-            <span>Bio-Dex</span>
-            <span className="text-[10px] font-mono font-bold px-1 rounded bg-emerald-500/20">
-              {bioDexCount}/{bioDexTotal}
-            </span>
-          </button>
-
-          <button
-            onClick={onOpenDailyChallenge}
-            title="Open Daily Bio-Crisis Challenge"
-            className={`hidden 2xl:flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-              isDailyActive
-                ? 'bg-amber-500/25 border-amber-400 text-amber-300 animate-pulse'
-                : isDark
-                ? 'bg-slate-900/80 hover:bg-slate-800 border-orange-500/35 text-orange-300'
-                : 'bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-800'
-            }`}
-          >
-            <Flame size={13} className="text-orange-400" />
-            <span>Daily</span>
-            {dailyStreak > 0 && (
-              <span className="text-[10px] font-mono font-bold px-1 rounded bg-orange-500/20">
-                {dailyStreak}d
-              </span>
-            )}
-          </button>
-
-          {/* Compact Lab Suite Dropdown for md..xl viewports so right controls never clip */}
-          <div className="relative 2xl:hidden">
-            <button
-              onClick={() => setDesktopLabSuiteOpen((v) => !v)}
-              title="Bio-Dex, Daily Crisis, Telemetry, CRISPR, Protein Fold & Studio"
-              className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all ${
-                desktopLabSuiteOpen
-                  ? 'bg-cyan-500/25 border-cyan-400 text-cyan-300'
-                  : isDark
-                  ? 'bg-slate-900/80 hover:bg-slate-800 border-cyan-500/35 text-cyan-300'
-                  : 'bg-cyan-50 hover:bg-cyan-100 border-cyan-300 text-cyan-800'
-              }`}
-            >
-              <FlaskConical size={13} className="text-cyan-400 shrink-0" />
-              <span>Lab Suite</span>
-              <ChevronDown size={11} className={`shrink-0 transition-transform ${desktopLabSuiteOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            {desktopLabSuiteOpen && (
-              <div
-                className={`absolute right-0 top-9 w-56 rounded-2xl border p-2 shadow-2xl z-50 flex flex-col gap-1 ${
-                  isDark
-                    ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100'
-                    : 'bg-white border-slate-300 text-slate-900'
-                }`}
-              >
-                <button
-                  onClick={() => {
-                    setDesktopLabSuiteOpen(false);
-                    onOpenBioDex();
-                  }}
-                  className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                    isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <BookOpen size={14} className="text-emerald-400" />
-                    Bio-Dex
-                  </span>
-                  <span className="font-mono text-[10px] text-emerald-400">
-                    {bioDexCount}/{bioDexTotal}
-                  </span>
-                </button>
-                <button
-                  onClick={() => {
-                    setDesktopLabSuiteOpen(false);
-                    onOpenDailyChallenge();
-                  }}
-                  className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                    isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <Flame size={14} className="text-orange-400" />
-                    Daily Crisis
-                  </span>
-                  {dailyStreak > 0 && (
-                    <span className="font-mono text-[10px] text-orange-400">{dailyStreak}d</span>
-                  )}
-                </button>
-                <div className="h-px bg-slate-500/20 my-0.5" />
-                <button
-                  onClick={() => {
-                    setDesktopLabSuiteOpen(false);
-                    onOpenTelemetry();
-                  }}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold ${
-                    isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  <LineChart size={14} className="text-sky-400" />
-                  <span>Telemetry Graph</span>
-                </button>
-                {onOpenCrispr && (
-                  <button
-                    onClick={() => {
-                      setDesktopLabSuiteOpen(false);
-                      onOpenCrispr();
-                    }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold ${
-                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                    }`}
-                  >
-                    <Scissors size={14} className="text-amber-400" />
-                    <span>CRISPR Workbench</span>
-                  </button>
-                )}
-                {onOpenProteinFold && (
-                  <button
-                    onClick={() => {
-                      setDesktopLabSuiteOpen(false);
-                      onOpenProteinFold();
-                    }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold ${
-                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                    }`}
-                  >
-                    <Box size={14} className="text-cyan-400" />
-                    <span>3D Protein Fold</span>
-                  </button>
-                )}
-                {onOpenScenarioStudio && (
-                  <button
-                    onClick={() => {
-                      setDesktopLabSuiteOpen(false);
-                      onOpenScenarioStudio();
-                    }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold ${
-                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                    }`}
-                  >
-                    <FlaskConical size={14} className="text-emerald-400" />
-                    <span>Scenario Studio</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Full inline buttons on 2xl+ screens */}
-          <div className="hidden 2xl:flex items-center gap-1.5">
-            <button
-              onClick={onOpenTelemetry}
-              title="Open Experiment Telemetry & Replay Graph"
-              className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-                isDark
-                  ? 'bg-slate-900/80 hover:bg-slate-800 border-sky-500/35 text-sky-300'
-                  : 'bg-sky-50 hover:bg-sky-100 border-sky-300 text-sky-800'
-              }`}
-            >
-              <LineChart size={13} className="text-sky-400" />
-              <span>Telemetry</span>
-            </button>
-
-            {onOpenCrispr && (
-              <button
-                onClick={onOpenCrispr}
-                title="Open CRISPR-Cas9 gRNA Workbench"
-                className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-                  isDark
-                    ? 'bg-slate-900/80 hover:bg-slate-800 border-amber-500/35 text-amber-300'
-                    : 'bg-amber-50 hover:bg-amber-100 border-amber-300 text-amber-800'
-                }`}
-              >
-                <Scissors size={13} className="text-amber-400" />
-                <span>CRISPR</span>
-              </button>
-            )}
-
-            {onOpenProteinFold && (
-              <button
-                onClick={onOpenProteinFold}
-                title="Open 3D Protein Folding Studio"
-                className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-                  isDark
-                    ? 'bg-slate-900/80 hover:bg-slate-800 border-cyan-500/35 text-cyan-300'
-                    : 'bg-cyan-50 hover:bg-cyan-100 border-cyan-300 text-cyan-800'
-                }`}
-              >
-                <Box size={13} className="text-cyan-400" />
-                <span>Protein</span>
-              </button>
-            )}
-
-            {onOpenScenarioStudio && (
-              <button
-                onClick={onOpenScenarioStudio}
-                title="Open Scenario Studio & Lab Report Export"
-                className={`flex items-center gap-1 px-2 py-1 rounded-xl border text-xs font-semibold transition-all ${
-                  isDark
-                    ? 'bg-slate-900/80 hover:bg-slate-800 border-emerald-500/35 text-emerald-300'
-                    : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
-                }`}
-              >
-                <FlaskConical size={13} className="text-emerald-400" />
-                <span>Studio</span>
-              </button>
-            )}
-          </div>
+          <Zap size={11} className="shrink-0" />
+          <span>{Math.round(atpValue)}</span>
+          <span className="text-[8.5px] sm:text-[9.5px] opacity-80 font-sans">{t.hud.metricSublabels.atp}</span>
         </div>
 
-        {/* Mobile Overflow Menu Button (< 768px) */}
-        <div className="relative md:hidden">
+        {/* Vital 2: Health / Status */}
+        <div
+          title={`Status: ${healthLabel}`}
+          className={`flex items-center gap-1 px-1.5 sm:px-2.5 h-8 sm:h-8 rounded-xl border text-[10px] sm:text-xs font-mono font-bold whitespace-nowrap shrink-0 transition-colors ${
+            vitalTones.healthTone === 'critical' ? 'animate-status-soft' : ''
+          } ${getToneClasses(vitalTones.healthTone, isDark)}`}
+        >
+          <HeartPulse size={11} className="shrink-0" />
+          <span className="hidden sm:inline">{healthLabel}</span>
+          <span
+            className={`sm:hidden w-2 h-2 rounded-full ${
+              vitalTones.healthTone === 'critical'
+                ? 'bg-rose-400'
+                : vitalTones.healthTone === 'warning'
+                ? 'bg-amber-400'
+                : 'bg-emerald-400'
+            }`}
+          />
+        </div>
+
+        {/* Vital 3: O₂ / pH */}
+        <div
+          title={`${t.hud.metricSublabels.oxygen} (O₂): ${oxygenValue.toFixed(0)}% · ${t.hud.metricSublabels.ph} (pH): ${phValue.toFixed(2)}`}
+          className={`flex items-center gap-1 px-1.5 sm:px-2.5 h-8 sm:h-8 rounded-xl border text-[10px] sm:text-xs font-mono font-bold tabular-nums whitespace-nowrap shrink-0 transition-colors ${getToneClasses(
+            vitalTones.o2PhTone,
+            isDark
+          )}`}
+        >
+          <Wind size={11} className="shrink-0" />
+          <span>{Math.round(oxygenValue)}%</span>
+          <span className="text-[8.5px] sm:text-[9.5px] opacity-75 font-sans">O₂</span>
+          <span className="hidden sm:inline opacity-60">·</span>
+          <span className="hidden sm:inline">pH {phValue.toFixed(1)}</span>
+        </div>
+      </div>
+
+      {/* GROUP 3 & 4: Play/Pause + Speed + More (⋮) Popover */}
+      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Play / Pause */}
+        <button
+          onClick={() => {
+            hapticFeedback('light');
+            onTogglePause();
+          }}
+          aria-label={isPaused ? 'Resume Simulation' : 'Pause Simulation'}
+          title={isPaused ? 'Resume Simulation' : 'Pause Simulation'}
+          className={`flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-xl border transition-all active:scale-95 ${
+            isPaused
+              ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-400'
+              : isDark
+              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-slate-200'
+              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
+          }`}
+        >
+          {isPaused ? <Play size={15} className="fill-emerald-400" /> : <Pause size={15} />}
+        </button>
+
+        {/* Speed Cycle Pill (Mobile <640px) */}
+        <button
+          onClick={cycleSpeed}
+          aria-label={`${t.hud.speed}: ${speed}×`}
+          title={`${t.hud.speed}: ${speed}×`}
+          className={`sm:hidden flex items-center justify-center gap-0.5 min-w-[40px] h-10 px-1.5 rounded-xl border text-[11px] font-mono font-black transition-all active:scale-95 ${
+            isDark
+              ? 'bg-slate-900/90 border-slate-700 text-cyan-300'
+              : 'bg-slate-100 border-slate-300 text-cyan-800'
+          }`}
+        >
+          <span>{speed}×</span>
+        </button>
+
+        {/* Speed Segmented Toggle (sm+) */}
+        <div
+          className={`hidden sm:flex items-center h-9 rounded-xl border p-0.5 text-[11px] font-mono ${
+            isDark ? 'bg-slate-900/90 border-slate-800' : 'bg-slate-100 border-slate-300'
+          }`}
+        >
+          {[0.5, 1.0, 2.0].map((s) => {
+            const locked = !FREE_TIER_LIMITS.FREE_SPEEDS.includes(s) && !hasProAccess;
+            return (
+              <button
+                key={s}
+                onClick={() => {
+                  hapticFeedback('light');
+                  onSetSpeed(s);
+                }}
+                aria-label={`${t.hud.speed} ${s}×`}
+                className={`flex items-center gap-0.5 px-2 h-full rounded-lg font-bold transition-all ${
+                  speed === s
+                    ? 'bg-cyan-500 text-slate-950 font-black shadow-sm'
+                    : isDark
+                    ? 'text-slate-400 hover:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {s}×
+                {locked && <Lock size={9} className="text-amber-400" />}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Single Overflow Menu / More (⋮) Popover */}
+        <div className="relative" ref={menuRef}>
           <button
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            title="Lab Menu (Zoom, Speed, Modules & Settings)"
-            className={`flex items-center justify-center w-7 h-7 rounded-xl border transition-all ${
-              mobileMenuOpen
-                ? 'bg-cyan-500 border-cyan-400 text-slate-950'
+            onClick={() => {
+              setMenuOpen((v) => !v);
+              audioSynth.playNucleotideClick('C');
+              hapticFeedback('light');
+            }}
+            aria-label={t.hud.more}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            title={t.hud.more}
+            className={`flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-xl border transition-all active:scale-95 ${
+              menuOpen
+                ? 'bg-cyan-500 border-cyan-400 text-slate-950 shadow-md'
                 : isDark
-                ? 'bg-slate-900/80 border-slate-700 text-cyan-300'
-                : 'bg-slate-100 border-slate-300 text-slate-700'
+                ? 'bg-slate-900/90 hover:bg-slate-800 border-cyan-500/30 text-cyan-300'
+                : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
             }`}
           >
-            {mobileMenuOpen ? <X size={15} /> : <MoreHorizontal size={15} />}
+            {menuOpen ? <X size={16} /> : <MoreVertical size={16} />}
           </button>
 
-          {mobileMenuOpen && (
+          {menuOpen && (
             <div
-              dir={dir}
-              className={`fixed right-2.5 top-14 w-64 max-h-[calc(100dvh-76px)] overflow-y-auto rounded-2xl border p-2.5 shadow-2xl z-50 flex flex-col gap-1.5 ${
+              role="menu"
+              aria-label={t.hud.more}
+              className={`fixed sm:absolute top-16 sm:top-12 end-2 sm:end-0 w-[min(19rem,calc(100vw-16px))] max-h-[calc(100dvh-84px-var(--ad-banner-height,0px))] overflow-y-auto rounded-2xl border p-3 shadow-2xl z-50 backdrop-blur-xl flex flex-col gap-2.5 ${
                 isDark
-                  ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100'
-                  : 'bg-white/95 border-slate-300 text-slate-900'
+                  ? 'bg-slate-950/96 border-cyan-500/40 text-slate-100 eco-surface-dark'
+                  : 'bg-white/98 border-slate-300 text-slate-900 eco-surface-light'
               }`}
             >
-              {/* Zoom Scale Row */}
-              <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-slate-500/10">
-                <span className="text-[10px] font-mono font-bold uppercase opacity-75">Zoom</span>
-                <div className="flex items-center gap-1 font-mono text-[11px]">
-                  {[10, 100, 1000].map((z) => (
-                    <button
-                      key={z}
-                      onClick={() => {
-                        onSetZoom(z);
-                        audioSynth.playNucleotideClick('A');
-                      }}
-                      className={`px-2 py-0.5 rounded-lg font-bold transition-all ${
-                        (z === 10 && zoomScale <= 25) ||
-                        (z === 100 && zoomScale > 25 && zoomScale < 300) ||
-                        (z === 1000 && zoomScale >= 300)
-                          ? 'bg-cyan-500 text-slate-950'
-                          : isDark
-                          ? 'text-slate-300 hover:bg-slate-800'
-                          : 'text-slate-700 hover:bg-slate-200'
-                      }`}
-                    >
-                      {z}×
-                    </button>
-                  ))}
+              {/* Pro Status / Upgrade Banner */}
+              <button
+                role="menuitem"
+                onClick={() => closeAndRun(() => openPaywall())}
+                className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs font-extrabold transition-all ${
+                  isSubscribed
+                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-400'
+                    : trialRemainingSeconds > 0
+                    ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300'
+                    : 'bg-gradient-to-r from-amber-400 to-orange-500 border-amber-300 text-slate-950 shadow-sm hover:brightness-110'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <Crown size={14} />
+                  <span>{isSubscribed ? t.hud.proActive : t.hud.upgradePro}</span>
+                </span>
+                {trialRemainingSeconds > 0 && !isSubscribed && (
+                  <span className="font-mono text-[10px]">{formatTrialTime(trialRemainingSeconds)}</span>
+                )}
+              </button>
+
+              {/* Mode Switcher */}
+              <div>
+                <div className="text-[10px] font-mono font-bold uppercase opacity-60 px-1 mb-1">
+                  {t.hud.modeSwitchLabel}
                 </div>
-              </div>
-
-              {/* Speed Row */}
-              <div className="flex items-center justify-between px-2 py-1 rounded-xl bg-slate-500/10">
-                <span className="text-[10px] font-mono font-bold uppercase opacity-75">Speed</span>
-                <div className="flex items-center gap-1 font-mono text-[11px]">
-                  {[0.5, 1.0, 2.0].map((s) => {
-                    const locked = !FREE_TIER_LIMITS.FREE_SPEEDS.includes(s) && !hasProAccess;
+                <div className="grid grid-cols-2 gap-1">
+                  {(['sandbox', 'dna_lab', 'immune_defense', 'tissue_swarm'] as SimulationMode[]).map((mode) => {
+                    const meta = modeMeta[mode];
+                    const Icon = meta.Icon;
+                    const locked = mode === 'immune_defense' && !hasProAccess;
+                    const isActive = activeMode === mode;
                     return (
                       <button
-                        key={s}
-                        onClick={() => onSetSpeed(s)}
-                        className={`flex items-center gap-0.5 px-2 py-0.5 rounded-lg font-bold transition-all ${
-                          speed === s
-                            ? 'bg-cyan-500 text-slate-950'
+                        key={mode}
+                        role="menuitem"
+                        onClick={() => closeAndRun(() => onSelectMode(mode))}
+                        className={`flex items-center justify-between px-2.5 py-2 rounded-xl border text-xs font-bold transition-all ${
+                          isActive
+                            ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-300'
                             : isDark
-                            ? 'text-slate-300 hover:bg-slate-800'
-                            : 'text-slate-700 hover:bg-slate-200'
+                            ? 'bg-slate-900/70 border-slate-800 hover:bg-slate-800 text-slate-200'
+                            : 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800'
                         }`}
                       >
-                        {s}×
-                        {locked && <Lock size={8} className="text-amber-400" />}
+                        <span className="flex items-center gap-1.5 truncate">
+                          <Icon size={13} className={meta.accent} />
+                          <span className="truncate">{meta.label}</span>
+                        </span>
+                        {locked && <Lock size={10} className="text-amber-400 shrink-0" />}
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="h-px bg-slate-500/20 my-0.5" />
-
-              {/* Core Modules */}
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenOrganelles?.();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Layers size={14} className="text-amber-400" />
-                  Organelles Inspector
+              {/* Zoom Presets */}
+              <div className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl border ${
+                isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+              }`}>
+                <span className="text-[10px] font-mono font-bold uppercase opacity-75">
+                  {t.hud.zoom}
                 </span>
-              </button>
+                <div className="flex items-center gap-1 font-mono text-xs">
+                  {[10, 100, 1000].map((z) => {
+                    const active =
+                      (z === 10 && zoomScale <= 25) ||
+                      (z === 100 && zoomScale > 25 && zoomScale < 300) ||
+                      (z === 1000 && zoomScale >= 300);
+                    return (
+                      <button
+                        key={z}
+                        role="menuitem"
+                        onClick={() => {
+                          onSetZoom(z);
+                          audioSynth.playNucleotideClick('A');
+                        }}
+                        className={`px-2 py-1 rounded-lg font-bold transition-all ${
+                          active
+                            ? 'bg-cyan-500 text-slate-950'
+                            : isDark
+                            ? 'text-slate-300 hover:bg-slate-800'
+                            : 'text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {z}×
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenAtlas();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Sparkles size={14} className="text-cyan-400" />
-                  Bio Atlas
-                </span>
-                {!hasProAccess && <Lock size={11} className="text-amber-400" />}
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenMissions();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Target size={14} className="text-indigo-400" />
-                  Missions
-                </span>
-                <span className="font-mono text-[10px] text-indigo-400">{missionProgress}%</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenBioDex();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <BookOpen size={14} className="text-emerald-400" />
-                  Bio-Dex
-                </span>
-                <span className="font-mono text-[10px] text-emerald-400">
-                  {bioDexCount}/{bioDexTotal}
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenDailyChallenge();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Flame size={14} className="text-orange-400" />
-                  Daily Crisis
-                </span>
-                <span className="font-mono text-[10px] text-orange-400">
-                  {dailyStreak}d
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenTelemetry();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <LineChart size={14} className="text-sky-400" />
-                  Telemetry Graph
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenCrispr?.();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Scissors size={14} className="text-amber-400" />
-                  CRISPR Workbench
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenProteinFold?.();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Box size={14} className="text-cyan-400" />
-                  3D Protein Fold
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenScenarioStudio?.();
-                }}
-                className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
-                }`}
-              >
-                <span className="flex items-center gap-2">
-                  <FlaskConical size={14} className="text-emerald-400" />
-                  Scenario Studio
-                </span>
-              </button>
-
-              <div className="h-px bg-slate-500/20 my-0.5" />
-
-              {/* Quick Controls on Mobile */}
+              {/* Quick Settings Grid: Theme, Quality, Language, Audio, Guide, Reset */}
               <div className="grid grid-cols-3 gap-1">
                 <button
+                  role="menuitem"
                   onClick={() => {
                     onToggleTheme();
                     audioSynth.playNucleotideClick('C');
                   }}
-                  className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
-                    isDark ? 'border-slate-700 hover:bg-slate-800 text-amber-300' : 'border-slate-200 hover:bg-slate-100 text-slate-700'
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
+                    isDark ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-amber-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800'
                   }`}
                 >
-                  {isDark ? <Sun size={13} /> : <Moon size={13} />}
-                  <span>{isDark ? 'Light' : 'Dark'}</span>
+                  {isDark ? <Sun size={14} /> : <Moon size={14} />}
+                  <span>{isDark ? t.hud.light : t.hud.dark}</span>
                 </button>
-                <button
-                  onClick={onToggleMute}
-                  className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
-                    isDark ? 'border-slate-700 hover:bg-slate-800' : 'border-slate-200 hover:bg-slate-100'
-                  }`}
-                >
-                  {isMuted ? <VolumeX size={13} className="text-rose-400" /> : <Volume2 size={13} className="text-cyan-400" />}
-                  <span>{isMuted ? 'Muted' : 'Audio'}</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    onReset();
-                  }}
-                  className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
-                    isDark ? 'border-slate-700 hover:bg-slate-800 text-rose-300' : 'border-slate-200 hover:bg-slate-100 text-rose-600'
-                  }`}
-                >
-                  <RotateCcw size={13} />
-                  <span>Reset</span>
-                </button>
-              </div>
 
-              {/* Mobile Language, 3D Quality & Guide Row */}
-              <div className="grid grid-cols-3 gap-1">
-                <button
-                  onClick={cycleLanguage}
-                  className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
-                    isDark ? 'border-slate-700 hover:bg-slate-800 text-cyan-300' : 'border-slate-200 hover:bg-slate-100 text-cyan-800'
-                  }`}
-                >
-                  <Globe size={12} />
-                  <span>{t.nativeLabel}</span>
-                </button>
                 {onToggleQuality && (
                   <button
+                    role="menuitem"
                     onClick={onToggleQuality}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
+                    className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
                       qualityMode === 'eco'
-                        ? isDark
-                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                          : 'border-emerald-400 bg-emerald-50 text-emerald-800'
+                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                         : isDark
-                        ? 'border-slate-700 hover:bg-slate-800 text-amber-300'
-                        : 'border-slate-200 hover:bg-slate-100 text-amber-800'
+                        ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-amber-300'
+                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-amber-800'
                     }`}
                   >
-                    <Cpu size={12} />
+                    <Cpu size={14} />
                     <span>{qualityMode === 'eco' ? t.nav.eco : t.nav.high}</span>
                   </button>
                 )}
+
+                <button
+                  role="menuitem"
+                  onClick={cycleLanguage}
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
+                    isDark ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-cyan-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-cyan-800'
+                  }`}
+                >
+                  <Globe size={14} />
+                  <span>{t.nativeLabel}</span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={onToggleMute}
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
+                    isDark ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  {isMuted ? <VolumeX size={14} className="text-rose-400" /> : <Volume2 size={14} className="text-cyan-400" />}
+                  <span>{isMuted ? t.hud.muted : t.hud.audio}</span>
+                </button>
+
                 {onOpenGuide && (
                   <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onOpenGuide();
-                    }}
-                    className={`flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-bold border ${
-                      isDark ? 'border-slate-700 hover:bg-slate-800 text-sky-300' : 'border-slate-200 hover:bg-slate-100 text-sky-800'
+                    role="menuitem"
+                    onClick={() => closeAndRun(onOpenGuide)}
+                    className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
+                      isDark ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-sky-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-sky-800'
                     }`}
                   >
-                    <HelpCircle size={12} />
+                    <HelpCircle size={14} />
                     <span>{t.nav.guide}</span>
+                  </button>
+                )}
+
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onReset)}
+                  className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-xl border text-[10px] font-bold ${
+                    isDark ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-rose-300' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-rose-700'
+                  }`}
+                >
+                  <RotateCcw size={14} />
+                  <span>{t.hud.reset}</span>
+                </button>
+              </div>
+
+              <div className="h-px bg-slate-500/20" />
+
+              {/* Lab Modals List (compact 2-column grid so all items fit cleanly without scrolling on 800px height) */}
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onOpenMissions)}
+                  className={`flex items-center justify-between px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Target size={12} className="text-indigo-400 shrink-0" />
+                    <span className="truncate">{t.nav.missions}</span>
+                  </span>
+                  <span className="font-mono text-[9px] text-indigo-400 shrink-0">{missionProgress}%</span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onOpenBioDex)}
+                  className={`flex items-center justify-between px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <BookOpen size={12} className="text-emerald-400 shrink-0" />
+                    <span className="truncate">{t.nav.biodex}</span>
+                  </span>
+                  <span className="font-mono text-[9px] text-emerald-400 shrink-0">
+                    {bioDexCount}/{bioDexTotal}
+                  </span>
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onOpenDailyChallenge)}
+                  className={`flex items-center justify-between px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    isDailyActive
+                      ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
+                      : isDark
+                      ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80'
+                      : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Flame size={12} className="text-orange-400 shrink-0" />
+                    <span className="truncate">{t.hub.modes.dailyTitle}</span>
+                  </span>
+                  <span className="font-mono text-[9px] text-orange-400 shrink-0">{dailyStreak}d</span>
+                </button>
+
+                {onOpenOrganelles && (
+                  <button
+                    role="menuitem"
+                    onClick={() => closeAndRun(onOpenOrganelles)}
+                    className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                      isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Layers size={12} className="text-amber-400 shrink-0" />
+                    <span className="truncate">{t.nav.organelles}</span>
+                  </button>
+                )}
+
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onOpenAtlas)}
+                  className={`flex items-center justify-between px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 truncate">
+                    <Sparkles size={12} className="text-cyan-400 shrink-0" />
+                    <span className="truncate">{t.hub.secondary.diagrams}</span>
+                  </span>
+                  {!hasProAccess && <Lock size={10} className="text-amber-400 shrink-0" />}
+                </button>
+
+                <button
+                  role="menuitem"
+                  onClick={() => closeAndRun(onOpenTelemetry)}
+                  className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                    isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                  }`}
+                >
+                  <LineChart size={12} className="text-sky-400 shrink-0" />
+                  <span className="truncate">{t.hud.telemetryReplay}</span>
+                </button>
+
+                {onOpenCrispr && (
+                  <button
+                    role="menuitem"
+                    onClick={() => closeAndRun(onOpenCrispr)}
+                    className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                      isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Scissors size={12} className="text-amber-400 shrink-0" />
+                    <span className="truncate">{t.hud.crisprWorkbench}</span>
+                  </button>
+                )}
+
+                {onOpenProteinFold && (
+                  <button
+                    role="menuitem"
+                    onClick={() => closeAndRun(onOpenProteinFold)}
+                    className={`flex items-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                      isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Box size={12} className="text-cyan-400 shrink-0" />
+                    <span className="truncate">{t.hud.proteinFold}</span>
+                  </button>
+                )}
+
+                {onOpenScenarioStudio && (
+                  <button
+                    role="menuitem"
+                    onClick={() => closeAndRun(onOpenScenarioStudio)}
+                    className={`col-span-2 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-xl border text-[11px] font-bold ${
+                      isDark ? 'border-slate-800/80 bg-slate-900/50 hover:bg-slate-800/80' : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <FlaskConical size={12} className="text-emerald-400 shrink-0" />
+                    <span className="truncate">{t.hud.scenarioStudio}</span>
                   </button>
                 )}
               </div>
@@ -877,160 +714,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = ({
           )}
         </div>
       </div>
-
-      {/* Right Controls: Language, Quality, Guide, Pro Badge, Theme Toggle (md+), Audio (md+), Speed (md+), Pause, Reset (md+) */}
-      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-        {/* Language Selector (EN / AR / HI) */}
-        <button
-          onClick={cycleLanguage}
-          title={`Language: ${t.name} (Click to switch EN / AR / HI)`}
-          className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
-            isDark
-              ? 'bg-slate-900/80 border-slate-700 text-cyan-300 hover:bg-slate-800'
-              : 'bg-slate-100 border-slate-300 text-cyan-800 hover:bg-slate-200'
-          }`}
-        >
-          <Globe size={12} />
-          <span>{t.nativeLabel}</span>
-        </button>
-
-        {/* 3D Quality Toggle (Eco / High) */}
-        {onToggleQuality && (
-          <button
-            onClick={onToggleQuality}
-            title={`3D Graphics Quality: ${qualityMode === 'eco' ? 'Eco (Battery & Mobile)' : 'High (Full Transmission)'}`}
-            className={`hidden lg:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
-              qualityMode === 'eco'
-                ? isDark
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                  : 'bg-emerald-50 border-emerald-400 text-emerald-800'
-                : isDark
-                ? 'bg-slate-900/80 border-slate-700 text-amber-300 hover:bg-slate-800'
-                : 'bg-slate-100 border-slate-300 text-amber-800 hover:bg-slate-200'
-            }`}
-          >
-            <Cpu size={12} />
-            <span>{qualityMode === 'eco' ? t.nav.eco : t.nav.high}</span>
-          </button>
-        )}
-
-        {/* Quick Guide (?) Button */}
-        {onOpenGuide && (
-          <button
-            onClick={onOpenGuide}
-            title={t.nav.guide}
-            aria-label={t.nav.guide}
-            className={`hidden sm:flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all shrink-0 ${
-              isDark
-                ? 'bg-slate-900/80 border-slate-700 text-sky-300 hover:bg-slate-800'
-                : 'bg-slate-100 border-slate-300 text-sky-800 hover:bg-slate-200'
-            }`}
-          >
-            <HelpCircle size={12} />
-            <span className="hidden xl:inline">{t.nav.guide}</span>
-          </button>
-        )}
-
-        {/* BioCraft Pro Upgrade / Status Button */}
-        <button
-          onClick={() => openPaywall()}
-          title={isSubscribed ? 'BioCraft Pro Active' : 'Upgrade to BioCraft Pro'}
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-extrabold transition-all shrink-0 ${
-            isSubscribed
-              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-400'
-              : trialRemainingSeconds > 0
-              ? 'bg-cyan-500/20 border-cyan-400/50 text-cyan-300'
-              : 'bg-gradient-to-r from-amber-400 to-orange-500 border-amber-300 text-slate-950 shadow-sm hover:brightness-110'
-          }`}
-        >
-          <Crown size={12} />
-          <span className="hidden sm:inline">
-            {isSubscribed
-              ? 'PRO'
-              : trialRemainingSeconds > 0
-              ? formatTrialTime(trialRemainingSeconds)
-              : 'PRO'}
-          </span>
-        </button>
-
-        {/* Theme Switcher Toggle (Sun / Moon) - md+ (inside mobile menu on <md) */}
-        <button
-          onClick={() => {
-            onToggleTheme();
-            audioSynth.playNucleotideClick('C');
-          }}
-          title={isDark ? 'Switch to Light Clinical Theme' : 'Switch to Dark Bioluminescent Theme'}
-          className={`hidden md:flex items-center justify-center w-8 h-8 rounded-lg border transition-all ${
-            isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-amber-300 hover:text-amber-200'
-              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 hover:text-slate-900'
-          }`}
-        >
-          {isDark ? <Sun size={14} className="animate-spin-slow" /> : <Moon size={14} />}
-        </button>
-
-        {/* Sound Toggle - md+ */}
-        <button
-          onClick={onToggleMute}
-          title={isMuted ? 'Unmute Audio' : 'Mute Audio'}
-          className={`hidden md:flex items-center justify-center w-8 h-8 rounded-lg border transition-all ${
-            isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-slate-700'
-              : 'bg-slate-100 hover:bg-slate-200 border-slate-300'
-          }`}
-        >
-          {isMuted ? <VolumeX size={14} className="text-rose-400" /> : <Volume2 size={14} className="text-cyan-500" />}
-        </button>
-
-        {/* Play/Pause */}
-        <button
-          onClick={onTogglePause}
-          title={isPaused ? 'Resume Simulation' : 'Pause Simulation'}
-          className={`flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg border transition-all ${
-            isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-slate-200'
-              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-800'
-          }`}
-        >
-          {isPaused ? <Play size={13} className="text-emerald-400 fill-emerald-400" /> : <Pause size={13} />}
-        </button>
-
-        {/* Speed */}
-        <div className={`hidden sm:flex items-center rounded-lg border p-0.5 text-[10px] font-mono ${
-          isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-100 border-slate-300'
-        }`}>
-          {[0.5, 1.0, 2.0].map((s) => {
-            const locked = !FREE_TIER_LIMITS.FREE_SPEEDS.includes(s) && !hasProAccess;
-            return (
-              <button
-                key={s}
-                onClick={() => onSetSpeed(s)}
-                className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded font-bold transition-all ${
-                  speed === s
-                    ? 'bg-cyan-500 text-slate-950 font-black'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                {s}×
-                {locked && <Lock size={8} className="text-amber-400" />}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Reset - md+ (inside mobile menu on <md) */}
-        <button
-          onClick={onReset}
-          title="Reset Simulation"
-          className={`hidden md:flex items-center justify-center w-8 h-8 rounded-lg border transition-all ${
-            isDark
-              ? 'bg-slate-900/80 hover:bg-slate-800 border-slate-700 text-slate-300 hover:text-rose-400'
-              : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700 hover:text-rose-600'
-          }`}
-        >
-          <RotateCcw size={13} />
-        </button>
-      </div>
     </header>
   );
-};
+});
+
+TopControlBar.displayName = 'TopControlBar';

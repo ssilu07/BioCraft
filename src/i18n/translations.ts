@@ -95,6 +95,243 @@ export interface TranslationBundle {
     restorePurchases: string;
     features: string[];
   };
+  autopsy: {
+    badge: string;
+    vitalsHeading: string;
+    copied: string;
+    closeLabel: string;
+    reviveLabel: string;
+    shareLabel: string;
+  };
+  biodex: {
+    title: string;
+    discoveredLabel: string;
+    subtitle: string;
+    closeLabel: string;
+  };
+  atlas: {
+    title: string;
+    subtitle: string;
+    closeLabel: string;
+    tabs: {
+      cell: string;
+      respiration: string;
+      genetics: string;
+      pathogens: string;
+      osmosis: string;
+    };
+  };
+  codon: {
+    tapeShort: string;
+    tapeFull: string;
+    wildType: string;
+    minimizeLabel: string;
+    expandLabel: string;
+  };
+  crispr: {
+    title: string;
+    subtitlePrefix: string;
+    subtitleSuffix: string;
+    targetPam: string;
+    closeLabel: string;
+  };
+  daily: {
+    title: string;
+    subtitle: string;
+    streak: string;
+    bestStreak: string;
+    closeLabel: string;
+  };
+  organelleInspector: {
+    title: string;
+    closeLabel: string;
+    simpleTitle: string;
+    advancedTitle: string;
+    simpleExplanations: Record<string, string>;
+  };
+  proteinFold: {
+    title: string;
+    activePolypeptide: string;
+    residues: string;
+    wildtypeGhost: string;
+    hydrophobic: string;
+    polar: string;
+    charged: string;
+    closeLabel: string;
+    canvasLabel: string;
+  };
+  scenarioStudio: {
+    title: string;
+    subtitle: string;
+    studioTab: string;
+    reportTab: string;
+    closeLabel: string;
+  };
+  telemetryReplay: {
+    title: string;
+    exportCsv: string;
+    closeLabel: string;
+  };
+  tissue: {
+    title: string;
+    healthy: string;
+    infected: string;
+    cleared: string;
+    macro: string;
+    integrity: string;
+    deployMacrophages: string;
+    interferonWave: string;
+    outbreak: string;
+    resetTissue: string;
+  };
+  hub: {
+    tagline: string;
+    howToPlay: string;
+    quickResume: string;
+    rememberMode: string;
+    completeLabel: string;
+    unlockedLabel: string;
+    streakLabel: string;
+    bestLabel: string;
+    nextLabel: string;
+    modes: {
+      missionsTitle: string;
+      missionsDesc: string;
+      sandboxTitle: string;
+      sandboxDesc: string;
+      dnaTitle: string;
+      dnaDesc: string;
+      dailyTitle: string;
+      dailyDesc: string;
+      biodexTitle: string;
+      biodexDesc: string;
+    };
+    secondary: {
+      studio: string;
+      diagrams: string;
+      pro: string;
+      settings: string;
+      immuneWarfare: string;
+      tissueSwarm: string;
+    };
+    settingsTitle: string;
+  };
+  hud: {
+    home: string;
+    more: string;
+    stats: string;
+    optimal: string;
+    warning: string;
+    critical: string;
+    zoom: string;
+    speed: string;
+    theme: string;
+    light: string;
+    dark: string;
+    quality: string;
+    audio: string;
+    muted: string;
+    reset: string;
+    language: string;
+    dismiss: string;
+    viewMissions: string;
+    proteinFold: string;
+    crisprWorkbench: string;
+    telemetryReplay: string;
+    scenarioStudio: string;
+    organelles: string;
+    diagrams: string;
+    upgradePro: string;
+    proActive: string;
+    close: string;
+    allLabels: string;
+    labelsOn: string;
+    labelsOff: string;
+    bioPilot: string;
+    newStrain: string;
+    viewInBioDex: string;
+    pipettesLabel: string;
+    modeSwitchLabel: string;
+    resetView: string;
+    metricSublabels: {
+      atp: string;
+      oxygen: string;
+      ph: string;
+      osmotic: string;
+      deltaPsi: string;
+    };
+  };
+  callouts: {
+    nucTitle: string;
+    nucSub: string;
+    mitoTitle: string;
+    mitoSub: string; // contains {rpm}
+    golgiTitle: string;
+    golgiSub: string;
+    lysoTitle: string;
+    lysoSub: string;
+    erTitle: string;
+    erSub: string;
+    flagTitle: string;
+    flagSub: string;
+    dnaHelixTitle: string;
+    dnaHelixSub: string;
+    mrnaTitle: string;
+    mrnaSub: string;
+    ribosomeTitle: string;
+    ribosomeSub: string;
+    proteinTitle: string;
+    proteinSub: string;
+  };
+  objectiveHints: {
+    sandbox: string;
+    dna_lab: string;
+    tissue_swarm: string;
+    immune_defense: string;
+  };
+  view: {
+    viewButton: string;
+    opticalMode: string;
+    slicer: string;
+    sliceCell: string;
+    reset: string;
+    bright: string;
+    fluoro: string;
+    phase: string;
+    sem: string;
+  };
+  hints: {
+    lowGlucose: string;
+    lowOxygen: string;
+    highToxin: string;
+    lowPh: string;
+    viralAlert: string;
+    actionNeeded: string;
+  };
+  feedback: {
+    glucose: string;
+    oxygen: string;
+    toxin: string;
+    antibodies: string;
+    virions: string;
+    pumps: string;
+    hypotonic: string;
+    hypertonic: string;
+    isotonic: string;
+    heatVent: string;
+    crispr: string;
+    crisprCut: string;
+    geneGfp: string;
+    geneFla: string;
+    geneHbb: string;
+    geneSox: string;
+    codonTemplate: string; // {old} {new} {aa1} {aa2} {stab}
+    lowO2Tip: string;
+    lowGlucoseTip: string;
+    lowPhTip: string;
+    viralTip: string;
+    heatTip: string;
+  };
 }
 
 export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
@@ -228,6 +465,252 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
         'High-Speed 2x & 5x Simulation + Extremophile 95°C Vent',
         '100% Ad-Free Experience (No Banners or Interstitials)',
       ],
+    },
+    autopsy: {
+      badge: 'Forensic Autopsy',
+      vitalsHeading: 'Final Vitals Snapshot at Cytolysis',
+      copied: 'Autopsy Card Copied!',
+      closeLabel: 'Close Autopsy Modal',
+      reviveLabel: 'Revive & Retry',
+      shareLabel: 'Share Report',
+    },
+    biodex: {
+      title: 'Bio-Dex Encyclopedia',
+      discoveredLabel: 'Discovered',
+      subtitle: 'Discover rare phenotypes & extremophile strains in live simulation',
+      closeLabel: 'Close Bio-Dex',
+    },
+    atlas: {
+      title: 'Cellular Biology & Genetics Atlas',
+      subtitle: 'Scientific Anatomical Diagrams & Biochemical Reaction Pathways',
+      closeLabel: 'Close Biological Atlas',
+      tabs: {
+        cell: '1. Eukaryotic Cell',
+        respiration: '2. Respiration & ATP',
+        genetics: '3. Central Dogma',
+        pathogens: '4. Viral Anatomy',
+        osmosis: '5. Osmotic Tonicity',
+      },
+    },
+    codon: {
+      tapeShort: 'DNA:',
+      tapeFull: 'DNA / mRNA Tape:',
+      wildType: 'Wild-Type',
+      minimizeLabel: 'Minimize Ribbon',
+      expandLabel: 'Expand Ribbon',
+    },
+    crispr: {
+      title: 'CRISPR-Cas9 gRNA Workbench & Off-Target Analyzer',
+      subtitlePrefix: 'Scan',
+      subtitleSuffix: 'PAM sites, tune 20-nt guide RNA, and splice Donor Repair Templates',
+      targetPam: 'Target PAM Locus:',
+      closeLabel: 'Close CRISPR Designer',
+    },
+    daily: {
+      title: 'Daily Bio-Crisis',
+      subtitle: 'Deterministic global daily scenario · Ranked efficiency grading',
+      streak: 'Streak',
+      bestStreak: 'Best Streak',
+      closeLabel: 'Close Daily Challenge',
+    },
+    organelleInspector: {
+      title: 'Organelle Deep-Dive Inspector',
+      closeLabel: 'Close Organelle Inspector',
+      simpleTitle: 'Simple Explanation (In 1 Line)',
+      advancedTitle: 'Advanced Science Details',
+      simpleExplanations: {
+        mitochondria: "Think of it like the cell's power charger — it turns food & oxygen into ATP energy.",
+        nucleus: "The cell's brain and DNA library — it stores genetic instructions and directs what the cell builds.",
+        golgi: "The cell's post office — it packs proteins into tiny bubbles (vesicles) and ships them where needed.",
+        er: "The cell's protein factory — ribosomes on its surface read DNA copies to build new proteins.",
+        lysosome: "The cell's recycling & cleanup crew — acidic enzymes break down waste and worn-out parts.",
+        membrane: "The cell's smart security gate — it controls what enters and leaves to keep water balanced.",
+        virus: "A tiny hijacker — it sneaks into a cell and uses the cell's machines to make more viruses.",
+        macrophage: "The immune system's patrol guard — it hunts, swallows, and digests invading viruses.",
+      },
+    },
+    proteinFold: {
+      title: '3D Protein Folding & Misfolding Studio',
+      activePolypeptide: 'Active Polypeptide:',
+      residues: 'residues',
+      wildtypeGhost: 'Wildtype Ghost:',
+      hydrophobic: 'Hydrophobic',
+      polar: 'Polar',
+      charged: 'Charged',
+      closeLabel: 'Close Protein Folding Studio',
+      canvasLabel: 'Interactive 3D protein folding viewport',
+    },
+    scenarioStudio: {
+      title: 'Scenario Studio & Lab Report Suite',
+      subtitle: 'Design custom missions, share BC1 Lab Codes, or export clinical experiment reports',
+      studioTab: 'Scenario Studio',
+      reportTab: 'Lab Report',
+      closeLabel: 'Close Scenario Studio',
+    },
+    telemetryReplay: {
+      title: 'Telemetry Time-Lapse & Replay',
+      exportCsv: 'Export CSV',
+      closeLabel: 'Close Telemetry Replay',
+    },
+    tissue: {
+      title: 'Tissue Swarm',
+      healthy: 'Healthy',
+      infected: 'Infected',
+      cleared: 'Cleared',
+      macro: 'Macro',
+      integrity: 'Integrity',
+      deployMacrophages: 'Deploy Macrophages',
+      interferonWave: 'Interferon Wave',
+      outbreak: 'Outbreak',
+      resetTissue: 'Reset Tissue',
+    },
+    hub: {
+      tagline: 'Living 3D Cell & Genetics Lab',
+      howToPlay: 'How to Play',
+      quickResume: 'Resume',
+      rememberMode: 'Remember last mode',
+      completeLabel: 'Complete',
+      unlockedLabel: 'Unlocked',
+      streakLabel: 'Streak',
+      bestLabel: 'Best',
+      nextLabel: 'Next',
+      modes: {
+        missionsTitle: 'Play Missions',
+        missionsDesc: 'Guided bio-engineering challenges',
+        sandboxTitle: 'Free Sandbox',
+        sandboxDesc: 'Build & experiment freely',
+        dnaTitle: 'DNA / CRISPR Lab',
+        dnaDesc: 'Gene editing & protein folding',
+        dailyTitle: 'Daily Crisis',
+        dailyDesc: 'Today’s ranked scenario',
+        biodexTitle: 'Bio-Dex',
+        biodexDesc: 'Strains & phenotypes',
+      },
+      secondary: {
+        studio: 'Scenario Studio',
+        diagrams: 'Diagrams',
+        pro: 'Pro',
+        settings: 'Settings',
+        immuneWarfare: 'Immune Defense',
+        tissueSwarm: 'Tissue Swarm',
+      },
+      settingsTitle: 'Lab Settings',
+    },
+    hud: {
+      home: 'Home',
+      more: 'Menu',
+      stats: 'Stats',
+      optimal: 'OK',
+      warning: 'Warn',
+      critical: 'Risk',
+      zoom: 'Zoom',
+      speed: 'Speed',
+      theme: 'Theme',
+      light: 'Light',
+      dark: 'Dark',
+      quality: 'Graphics',
+      audio: 'Audio',
+      muted: 'Muted',
+      reset: 'Reset',
+      language: 'Language',
+      dismiss: 'Dismiss',
+      viewMissions: 'Open Missions',
+      proteinFold: '3D Protein Fold',
+      crisprWorkbench: 'CRISPR Workbench',
+      telemetryReplay: 'Telemetry Replay',
+      scenarioStudio: 'Scenario Studio',
+      organelles: 'Organelles Inspector',
+      diagrams: 'Diagrams & Atlas',
+      upgradePro: 'Upgrade to Pro',
+      proActive: 'Pro Active',
+      close: 'Close',
+      allLabels: 'All Labels',
+      labelsOn: 'Labels ON',
+      labelsOff: 'Labels OFF',
+      bioPilot: 'BioPilot Diagnostics',
+      newStrain: 'Bio-Dex Unlocked!',
+      viewInBioDex: 'View in Bio-Dex',
+      pipettesLabel: 'Pipettes',
+      modeSwitchLabel: 'Mode',
+      resetView: 'Reset View',
+      metricSublabels: {
+        atp: 'Energy',
+        oxygen: 'Oxygen',
+        ph: 'Acid/Base',
+        osmotic: 'Water Balance',
+        deltaPsi: 'Battery Charge',
+      },
+    },
+    callouts: {
+      nucTitle: 'Nucleus',
+      nucSub: 'DNA Control Center',
+      mitoTitle: 'Mitochondria',
+      mitoSub: 'ATP: {rpm} RPM',
+      golgiTitle: 'Golgi',
+      golgiSub: 'Protein Packing',
+      lysoTitle: 'Lysosome',
+      lysoSub: 'Cell Cleanup (pH 4.8)',
+      erTitle: 'ER',
+      erSub: 'Protein Factory',
+      flagTitle: 'Flagellum',
+      flagSub: 'Movement Active',
+      dnaHelixTitle: 'DNA Double Helix',
+      dnaHelixSub: 'Genetic Blueprint',
+      mrnaTitle: 'mRNA Strand',
+      mrnaSub: 'Message Copy',
+      ribosomeTitle: 'Ribosome',
+      ribosomeSub: 'Protein Builder',
+      proteinTitle: 'Protein Chain',
+      proteinSub: 'Amino Acids',
+    },
+    objectiveHints: {
+      sandbox: 'Drag to rotate 3D cell • Tap any organelle to learn • Open TOOLS to experiment',
+      dna_lab: 'Tap a DNA letter (A/U/C/G) below to mutate a gene and watch how the protein changes',
+      tissue_swarm: 'Deploy Macrophages or Interferon Wave to protect healthy cells from viruses',
+      immune_defense: 'Watch viruses attack — activate antibodies & macrophages to save the cell',
+    },
+    view: {
+      viewButton: 'View',
+      opticalMode: 'Optical Filter',
+      slicer: '3D Cross-Section',
+      sliceCell: 'Slice Cell',
+      reset: 'Reset',
+      bright: 'Bright',
+      fluoro: 'Fluoro',
+      phase: 'Phase',
+      sem: 'SEM',
+    },
+    hints: {
+      lowGlucose: 'Low Glucose',
+      lowOxygen: 'Low O₂',
+      highToxin: 'High Stress',
+      lowPh: 'Low pH',
+      viralAlert: 'Viral Alert',
+      actionNeeded: 'Action needed',
+    },
+    feedback: {
+      glucose: 'Glucose added → Mitochondria make more ATP energy',
+      oxygen: 'Oxygen added → Cell respiration boosts ATP power',
+      toxin: 'Toxin added → Stress rises & cell acidifies!',
+      antibodies: 'Antibodies deployed → Tagging viruses for cleanup',
+      virions: 'Virus injected → Viral load rises, immune defenders react',
+      pumps: 'Ion Pumps upgraded → Pushing extra water out to stabilize cell',
+      hypotonic: 'Too much water → Cell swells up! Risk of bursting (lysis)',
+      hypertonic: 'Salty environment → Water leaves the cell, membrane shrinks',
+      isotonic: 'Balanced water → Cell pressure returns to normal',
+      heatVent: 'Heat rising → Proteins start losing shape (denaturation)',
+      crispr: 'DNA Lab ready → Edit letters to mutate genes',
+      crisprCut: 'CRISPR scissors cut target DNA sequence — edit repaired!',
+      geneGfp: 'GFP ON → Cell glows green using jellyfish fluorescence protein',
+      geneFla: 'Flagellin ON → Tail (flagellum) grows so the cell can swim',
+      geneHbb: 'Sickle-Cell gene ON → Hemoglobin mutates into rigid sickle shape',
+      geneSox: 'Thermostable gene ON → Heat-shield proteins help cell survive high temp',
+      codonTemplate: 'Codon {old} → {new}: Amino acid {aa1} → {aa2} (Stability: {stab}%)',
+      lowO2Tip: 'Low O₂ — add oxygen in Tools',
+      lowGlucoseTip: 'Low fuel — add glucose in Tools',
+      lowPhTip: 'Too acidic — add oxygen to clear waste',
+      viralTip: 'Viruses attacking — deploy Antibodies in Tools',
+      heatTip: 'Overheating — proteins may unfold',
     },
   },
 
@@ -377,6 +860,252 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
         'تجربة خالية من الإعلانات 100%',
       ],
     },
+    autopsy: {
+      badge: 'تشريح جنائي',
+      vitalsHeading: 'آخر القراءات الحيوية عند تحلل الخلية',
+      copied: 'تم نسخ بطاقة التشريح!',
+      closeLabel: 'إغلاق نافذة التشريح',
+      reviveLabel: 'إحياء وإعادة المحاولة',
+      shareLabel: 'مشاركة التقرير',
+    },
+    biodex: {
+      title: 'موسوعة Bio-Dex',
+      discoveredLabel: 'مكتشفة',
+      subtitle: 'اكتشف الطفرات النادرة والسلالات المتطرفة في المحاكاة الحية',
+      closeLabel: 'إغلاق الموسوعة',
+    },
+    atlas: {
+      title: 'أطلس علم الأحياء الخلوي والوراثة',
+      subtitle: 'رسوم تشريحية علمية ومسارات التفاعلات الكيميائية الحيوية',
+      closeLabel: 'إغلاق الأطلس البيولوجي',
+      tabs: {
+        cell: '1. الخلية حقيقية النواة',
+        respiration: '2. التنفس وإنتاج ATP',
+        genetics: '3. المبدأ المركزي DNA/RNA',
+        pathogens: '4. تشريح الفيروسات',
+        osmosis: '5. الضغط الأسموزي',
+      },
+    },
+    codon: {
+      tapeShort: 'DNA:',
+      tapeFull: 'شريط DNA / mRNA:',
+      wildType: 'النمط البري',
+      minimizeLabel: 'تصغير الشريط',
+      expandLabel: 'توسيع الشريط',
+    },
+    crispr: {
+      title: 'منصة CRISPR-Cas9 gRNA ومحلل الأهداف الخارجة',
+      subtitlePrefix: 'افحص مواقع PAM',
+      subtitleSuffix: 'وعدّل RNA الدليل (20 نيوكليوتيد) وأدمج قوالب الإصلاح',
+      targetPam: 'موقع PAM المستهدف:',
+      closeLabel: 'إغلاق مصمم CRISPR',
+    },
+    daily: {
+      title: 'الأزمة الحيوية اليومية',
+      subtitle: 'سيناريو يومي موحّد · تقييم كفاءة مصنّف',
+      streak: 'السلسلة',
+      bestStreak: 'أفضل سلسلة',
+      closeLabel: 'إغلاق التحدي اليومي',
+    },
+    organelleInspector: {
+      title: 'فاحص العضيات المتعمق',
+      closeLabel: 'إغلاق فاحص العضيات',
+      simpleTitle: 'شرح بسيط (في سطر واحد)',
+      advancedTitle: 'تفاصيل علمية متقدمة',
+      simpleExplanations: {
+        mitochondria: 'تخيّلها كشاحن طاقة الخلية — تحوّل الغذاء والأكسجين إلى طاقة ATP.',
+        nucleus: 'عقل الخلية ومكتبة DNA — تحفظ التعليمات الوراثية وتوجّه عمل الخلية.',
+        golgi: 'مكتب بريد الخلية — يغلّف البروتينات في حويصلات صغيرة ويرسلها حيث تُحتاج.',
+        er: 'مصنع البروتين — الريبوسومات على سطحه تقرأ نسخ DNA لبناء بروتينات جديدة.',
+        lysosome: 'فريق التنظيف وإعادة التدوير — إنزيمات حمضية تفكك الفضلات والأجزاء التالفة.',
+        membrane: 'بوابة الأمان الذكية للخلية — تتحكم بما يدخل ويخرج للحفاظ على توازن الماء.',
+        virus: 'مختطف دقيق — يتسلل للخلية ويستخدم آلاتها لصنع المزيد من الفيروسات.',
+        macrophage: 'حارس الدوريات في جهاز المناعة — يطارد الفيروسات الغازية ويبتلعها ويهضمها.',
+      },
+    },
+    proteinFold: {
+      title: 'استوديو طيّ البروتين ثلاثي الأبعاد',
+      activePolypeptide: 'عديد الببتيد النشط:',
+      residues: 'حمض أميني',
+      wildtypeGhost: 'شبح النمط البري:',
+      hydrophobic: 'كاره للماء',
+      polar: 'قطبي',
+      charged: 'مشحون',
+      closeLabel: 'إغلاق استوديو طيّ البروتين',
+      canvasLabel: 'عرض تفاعلي ثلاثي الأبعاد لطي البروتين',
+    },
+    scenarioStudio: {
+      title: 'استوديو السيناريوهات وتقارير المختبر',
+      subtitle: 'صمّم مهاماً مخصصة وشارك رموز BC1 أو صدّر تقارير التجارب',
+      studioTab: 'استوديو السيناريو',
+      reportTab: 'تقرير المختبر',
+      closeLabel: 'إغلاق استوديو السيناريو',
+    },
+    telemetryReplay: {
+      title: 'إعادة عرض القياسات الحيوية',
+      exportCsv: 'تصدير CSV',
+      closeLabel: 'إغلاق إعادة العرض',
+    },
+    tissue: {
+      title: 'سرب الأنسجة',
+      healthy: 'سليمة',
+      infected: 'مصابة',
+      cleared: 'تم تطهيرها',
+      macro: 'بلعميات',
+      integrity: 'السلامة',
+      deployMacrophages: 'نشر البلعميات',
+      interferonWave: 'موجة الإنترفيرون',
+      outbreak: 'تفشي فيروسي',
+      resetTissue: 'إعادة ضبط النسيج',
+    },
+    hub: {
+      tagline: 'مختبر الخلية ثلاثية الأبعاد والوراثة',
+      howToPlay: 'طريقة اللعب',
+      quickResume: 'استئناف',
+      rememberMode: 'تذكّر آخر وضع',
+      completeLabel: 'مكتمل',
+      unlockedLabel: 'مفتوح',
+      streakLabel: 'السلسلة',
+      bestLabel: 'الأفضل',
+      nextLabel: 'التالي',
+      modes: {
+        missionsTitle: 'العب المهام',
+        missionsDesc: 'تحديات هندسة حيوية موجّهة',
+        sandboxTitle: 'وضع التجربة الحرة',
+        sandboxDesc: 'ابنِ وجرّب بحرية تامة',
+        dnaTitle: 'مختبر DNA / CRISPR',
+        dnaDesc: 'تعديل الجينات وطيّ البروتين',
+        dailyTitle: 'أزمة اليوم',
+        dailyDesc: 'سيناريو اليوم المصنّف',
+        biodexTitle: 'موسوعة Bio-Dex',
+        biodexDesc: 'السلالات والصفات المكتشفة',
+      },
+      secondary: {
+        studio: 'استوديو السيناريو',
+        diagrams: 'المخططات',
+        pro: 'Pro',
+        settings: 'الإعدادات',
+        immuneWarfare: 'الدفاع المناعي',
+        tissueSwarm: 'سرب الأنسجة',
+      },
+      settingsTitle: 'إعدادات المختبر',
+    },
+    hud: {
+      home: 'الرئيسية',
+      more: 'القائمة',
+      stats: 'الإحصاءات',
+      optimal: 'جيد',
+      warning: 'تنبيه',
+      critical: 'خطر',
+      zoom: 'التكبير',
+      speed: 'السرعة',
+      theme: 'المظهر',
+      light: 'فاتح',
+      dark: 'داكن',
+      quality: 'الرسومات',
+      audio: 'الصوت',
+      muted: 'مكتوم',
+      reset: 'إعادة ضبط',
+      language: 'اللغة',
+      dismiss: 'إغلاق',
+      viewMissions: 'فتح المهام',
+      proteinFold: 'طيّ البروتين 3D',
+      crisprWorkbench: 'منصة CRISPR',
+      telemetryReplay: 'إعادة عرض القياسات',
+      scenarioStudio: 'استوديو السيناريو',
+      organelles: 'فاحص العضيات',
+      diagrams: 'المخططات والأطلس',
+      upgradePro: 'الترقية إلى Pro',
+      proActive: 'Pro مفعّل',
+      close: 'إغلاق',
+      allLabels: 'كل التسميات',
+      labelsOn: 'التسميات: تشغيل',
+      labelsOff: 'التسميات: إيقاف',
+      bioPilot: 'تشخيص BioPilot',
+      newStrain: 'تم فتح سلالة جديدة!',
+      viewInBioDex: 'عرض في Bio-Dex',
+      pipettesLabel: 'الماصّات',
+      modeSwitchLabel: 'الوضع',
+      resetView: 'إعادة ضبط المنظور',
+      metricSublabels: {
+        atp: 'طاقة',
+        oxygen: 'أكسجين',
+        ph: 'حموضة/قلوية',
+        osmotic: 'توازن الماء',
+        deltaPsi: 'شحنة البطارية',
+      },
+    },
+    callouts: {
+      nucTitle: 'النواة',
+      nucSub: 'مركز التحكم بـ DNA',
+      mitoTitle: 'الميتوكوندريا',
+      mitoSub: 'ATP: {rpm} دورة',
+      golgiTitle: 'جهاز غولجي',
+      golgiSub: 'تغليف البروتين',
+      lysoTitle: 'الليسوسوم',
+      lysoSub: 'تنظيف الخلية (pH 4.8)',
+      erTitle: 'الشبكة الإندوبلازمية',
+      erSub: 'مصنع البروتين',
+      flagTitle: 'السوط',
+      flagSub: 'الحركة نشطة',
+      dnaHelixTitle: 'حلزون DNA المزدوج',
+      dnaHelixSub: 'المخطط الجيني',
+      mrnaTitle: 'شريط mRNA',
+      mrnaSub: 'نسخة الرسالة',
+      ribosomeTitle: 'الريبوسوم',
+      ribosomeSub: 'صانع البروتين',
+      proteinTitle: 'سلسلة البروتين',
+      proteinSub: 'أحماض أمينية',
+    },
+    objectiveHints: {
+      sandbox: 'اسحب لتدوير الخلية 3D • اضغط على أي عضيّة للتعلم • افتح الأدوات للتجربة',
+      dna_lab: 'اضغط على حرف DNA (A/U/C/G) بالأسفل لتعديل الجين ومشاهدة تغيّر البروتين',
+      tissue_swarm: 'أطلق البلاعم أو موجة الإنترفيرون لحماية الخلايا السليمة من الفيروسات',
+      immune_defense: 'راقب هجوم الفيروسات — فعّل الأجسام المضادة والبلاعم لإنقاذ الخلية',
+    },
+    view: {
+      viewButton: 'عرض',
+      opticalMode: 'المرشّح البصري',
+      slicer: 'مقطع عرضي 3D',
+      sliceCell: 'شريحة الخلية',
+      reset: 'إعادة ضبط',
+      bright: 'ساطع',
+      fluoro: 'فلوري',
+      phase: 'طوري',
+      sem: 'SEM',
+    },
+    hints: {
+      lowGlucose: 'نقص الغلوكوز',
+      lowOxygen: 'نقص الأكسجين',
+      highToxin: 'إجهاد مرتفع',
+      lowPh: 'انخفاض pH',
+      viralAlert: 'خطر فيروسي',
+      actionNeeded: 'إجراء مطلوب',
+    },
+    feedback: {
+      glucose: 'تمت إضافة الغلوكوز ← الميتوكوندريا تنتج طاقة ATP أكثر',
+      oxygen: 'تمت إضافة الأكسجين ← التنفس الخلوي يرفع طاقة ATP',
+      toxin: 'تمت إضافة سمّ ← يرتفع الإجهاد وتزداد الحموضة!',
+      antibodies: 'تم إطلاق الأجسام المضادة ← تم تمييز الفيروسات للتنظيف',
+      virions: 'تم حقن فيروس ← يرتفع الحمل الفيروسي وتستجيب المناعة',
+      pumps: 'تمت ترقية مضخات الأيونات ← ضخ الماء الزائد لاستقرار الخلية',
+      hypotonic: 'ماء زائد ← تنتفخ الخلية! خطر الانفجار (التحلل)',
+      hypertonic: 'بيئة مالحة ← يخرج الماء من الخلية وينكمش الغشاء',
+      isotonic: 'ماء متوازن ← يعود ضغط الخلية إلى الطبيعي',
+      heatVent: 'حرارة مرتفعة ← تبدأ البروتينات بفقدان شكلها',
+      crispr: 'مختبر DNA جاهز ← عدّل الحروف لإحداث طفرات',
+      crisprCut: 'مقص CRISPR قطع تسلسل DNA المستهدف — تم الإصلاح!',
+      geneGfp: 'GFP مفعّل ← تتوهج الخلية بالأخضر ببروتين قنديل البحر',
+      geneFla: 'السوط مفعّل ← ينمو ذيل (سوط) لتمكين الخلية من السباحة',
+      geneHbb: 'جين فقر الدم المنجلي مفعّل ← يتحول الهيموغلوبين لشكل منجلي صلب',
+      geneSox: 'الجين المقاوم للحرارة مفعّل ← بروتينات واقية تساعد الخلية على البقاء',
+      codonTemplate: 'الكودون {old} ← {new}: الحمض الأميني {aa1} ← {aa2} (الاستقرار: {stab}%)',
+      lowO2Tip: 'نقص O₂ — أضف أكسجين من الأدوات',
+      lowGlucoseTip: 'نقص الوقود — أضف غلوكوز من الأدوات',
+      lowPhTip: 'حموضة مرتفعة — أضف أكسجين لتنقية الفضلات',
+      viralTip: 'هجوم فيروسي — فعّل الأجسام المضادة من الأدوات',
+      heatTip: 'حرارة عالية — قد تتلف البروتينات',
+    },
   },
 
   hi: {
@@ -525,6 +1254,252 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationBundle> = {
         '100% विज्ञापन-मुक्त अनुभव',
       ],
     },
+    autopsy: {
+      badge: 'फ़ॉरेंसिक ऑटोप्सी',
+      vitalsHeading: 'कोशिका फटने के समय अंतिम वाइटल्स',
+      copied: 'ऑटोप्सी कार्ड कॉपी हो गया!',
+      closeLabel: 'ऑटोप्सी विंडो बंद करें',
+      reviveLabel: 'पुनर्जीवित करें',
+      shareLabel: 'रिपोर्ट साझा करें',
+    },
+    biodex: {
+      title: 'बायो-डेक्स विश्वकोश',
+      discoveredLabel: 'खोजे गए',
+      subtitle: 'लाइव सिमुलेशन में दुर्लभ फेनोटाइप और स्ट्रेन खोजें',
+      closeLabel: 'बायो-डेक्स बंद करें',
+    },
+    atlas: {
+      title: 'कोशिका विज्ञान और आनुवंशिकी एटलस',
+      subtitle: 'वैज्ञानिक आरेख और जैव-रासायनिक अभिक्रिया पथ',
+      closeLabel: 'बायोलॉजिकल एटलस बंद करें',
+      tabs: {
+        cell: '1. यूकेरियोटिक कोशिका',
+        respiration: '2. श्वसन और ATP',
+        genetics: '3. सेंट्रल डोग्मा DNA/RNA',
+        pathogens: '4. वायरल संरचना',
+        osmosis: '5. ऑस्मोटिक टोनिसिटी',
+      },
+    },
+    codon: {
+      tapeShort: 'DNA:',
+      tapeFull: 'DNA / mRNA टेप:',
+      wildType: 'वाइल्ड-टाइप',
+      minimizeLabel: 'रिबन छोटा करें',
+      expandLabel: 'रिबन बड़ा करें',
+    },
+    crispr: {
+      title: 'CRISPR-Cas9 gRNA वर्कबेंच और ऑफ-टारगेट विश्लेषक',
+      subtitlePrefix: 'स्कैन करें',
+      subtitleSuffix: 'PAM साइट्स, 20-nt गाइड RNA ट्यून करें और डोनर टेम्पलेट जोड़ें',
+      targetPam: 'लक्ष्य PAM लोकेस:',
+      closeLabel: 'CRISPR डिज़ाइनर बंद करें',
+    },
+    daily: {
+      title: 'दैनिक बायो-क्राइसिस',
+      subtitle: 'दैनिक वैश्विक परिदृश्य · रैंक की गई दक्षता ग्रेडिंग',
+      streak: 'स्ट्रीक',
+      bestStreak: 'सर्वश्रेष्ठ स्ट्रीक',
+      closeLabel: 'दैनिक चुनौती बंद करें',
+    },
+    organelleInspector: {
+      title: 'कोशिकांग डीप-डाइव इंस्पेक्टर',
+      closeLabel: 'कोशिकांग इंस्पेक्टर बंद करें',
+      simpleTitle: 'आसान व्याख्या (1 लाइन में)',
+      advancedTitle: 'उन्नत विज्ञान विवरण',
+      simpleExplanations: {
+        mitochondria: 'इसे कोशिका का पावर चार्जर समझें — यह भोजन और ऑक्सीजन को ATP ऊर्जा में बदलता है।',
+        nucleus: 'कोशिका का मस्तिष्क और DNA लाइब्रेरी — यह आनुवंशिक निर्देश सहेजता है और काम नियंत्रित करता है।',
+        golgi: 'कोशिका का डाकघर — यह प्रोटीन को छोटे बुलबुलों (वेसिकल) में पैक करके सही जगह भेजता है।',
+        er: 'कोशिका की प्रोटीन फैक्ट्री — इसकी सतह पर मौजूद राइबोसोम नए प्रोटीन बनाते हैं।',
+        lysosome: 'कोशिका का सफ़ाई और रीसाइक्लिंग दल — अम्लीय एंजाइम कचरे और पुराने हिस्सों को तोड़ते हैं।',
+        membrane: 'कोशिका का स्मार्ट सुरक्षा गेट — यह पानी का संतुलन बनाए रखते हुए आने-जाने वाली चीज़ें नियंत्रित करता है।',
+        virus: 'एक छोटा हाईजैकर — यह कोशिका में घुसकर उसकी मशीनों से और वायरस बनाता है।',
+        macrophage: 'प्रतिरक्षा प्रणाली का गश्ती रक्षक — यह हमलावर वायरस को ढूँढकर निगलता और नष्ट करता है।',
+      },
+    },
+    proteinFold: {
+      title: '3D प्रोटीन फ़ोल्डिंग और मिसफ़ोल्डिंग स्टूडियो',
+      activePolypeptide: 'सक्रिय पॉलीपेप्टाइड:',
+      residues: 'अमीनो अम्ल',
+      wildtypeGhost: 'वाइल्ड-टाइप घोस्ट:',
+      hydrophobic: 'हाइड्रोफोबिक',
+      polar: 'पोलर',
+      charged: 'आवेशित',
+      closeLabel: 'प्रोटीन फ़ोल्डिंग स्टूडियो बंद करें',
+      canvasLabel: 'इंटरैक्टिव 3D प्रोटीन फ़ोल्डिंग व्यूपोर्ट',
+    },
+    scenarioStudio: {
+      title: 'सिनेरियो स्टूडियो और लैब रिपोर्ट सूट',
+      subtitle: 'कस्टम मिशन बनाएँ, BC1 कोड साझा करें, या लैब रिपोर्ट एक्सपोर्ट करें',
+      studioTab: 'सिनेरियो स्टूडियो',
+      reportTab: 'लैब रिपोर्ट',
+      closeLabel: 'सिनेरियो स्टूडियो बंद करें',
+    },
+    telemetryReplay: {
+      title: 'टेलीमेट्री टाइम-लैप्स और रीप्ले',
+      exportCsv: 'CSV एक्सपोर्ट',
+      closeLabel: 'टेलीमेट्री रीप्ले बंद करें',
+    },
+    tissue: {
+      title: 'ऊतक स्वॉर्म',
+      healthy: 'स्वस्थ',
+      infected: 'संक्रमित',
+      cleared: 'साफ़ किए गए',
+      macro: 'मैक्रोफेज',
+      integrity: 'अखंडता',
+      deployMacrophages: 'मैक्रोफेज तैनात करें',
+      interferonWave: 'इंटरफेरॉन वेव',
+      outbreak: 'वायरस प्रकोप',
+      resetTissue: 'ऊतक रीसेट करें',
+    },
+    hub: {
+      tagline: 'जीवित 3D कोशिका और आनुवंशिकी लैब',
+      howToPlay: 'कैसे खेलें',
+      quickResume: 'जारी रखें',
+      rememberMode: 'पिछला मोड याद रखें',
+      completeLabel: 'पूर्ण',
+      unlockedLabel: 'अनलॉक',
+      streakLabel: 'स्ट्रीक',
+      bestLabel: 'सर्वश्रेष्ठ',
+      nextLabel: 'अगला',
+      modes: {
+        missionsTitle: 'मिशन खेलें',
+        missionsDesc: 'गाइडेड बायो-इंजीनियरिंग चुनौतियाँ',
+        sandboxTitle: 'फ्री सैंडबॉक्स',
+        sandboxDesc: 'खुलकर बनाएँ और प्रयोग करें',
+        dnaTitle: 'DNA / CRISPR लैब',
+        dnaDesc: 'जीन एडिटिंग और प्रोटीन फ़ोल्डिंग',
+        dailyTitle: 'डेली क्राइसिस',
+        dailyDesc: 'आज की रैंक की गई चुनौती',
+        biodexTitle: 'बायो-डेक्स',
+        biodexDesc: 'खोजी गई प्रजातियाँ और गुण',
+      },
+      secondary: {
+        studio: 'सिनेरियो स्टूडियो',
+        diagrams: 'आरेख',
+        pro: 'Pro',
+        settings: 'सेटिंग्स',
+        immuneWarfare: 'प्रतिरक्षा रक्षा',
+        tissueSwarm: 'ऊतक स्वॉर्म',
+      },
+      settingsTitle: 'लैब सेटिंग्स',
+    },
+    hud: {
+      home: 'होम',
+      more: 'मेनू',
+      stats: 'आँकड़े',
+      optimal: 'ठीक',
+      warning: 'चेतावनी',
+      critical: 'ख़तरा',
+      zoom: 'ज़ूम',
+      speed: 'गति',
+      theme: 'थीम',
+      light: 'लाइट',
+      dark: 'डार्क',
+      quality: 'ग्राफ़िक्स',
+      audio: 'ऑडियो',
+      muted: 'म्यूट',
+      reset: 'रीसेट',
+      language: 'भाषा',
+      dismiss: 'बंद करें',
+      viewMissions: 'मिशन खोलें',
+      proteinFold: '3D प्रोटीन फ़ोल्ड',
+      crisprWorkbench: 'CRISPR वर्कबेंच',
+      telemetryReplay: 'टेलीमेट्री रीप्ले',
+      scenarioStudio: 'सिनेरियो स्टूडियो',
+      organelles: 'कोशिकांग इंस्पेक्टर',
+      diagrams: 'आरेख और एटलस',
+      upgradePro: 'Pro पर अपग्रेड करें',
+      proActive: 'Pro सक्रिय',
+      close: 'बंद करें',
+      allLabels: 'सभी लेबल',
+      labelsOn: 'लेबल चालू',
+      labelsOff: 'लेबल बंद',
+      bioPilot: 'BioPilot निदान',
+      newStrain: 'नया स्ट्रेन अनलॉक!',
+      viewInBioDex: 'Bio-Dex में देखें',
+      pipettesLabel: 'पिपेट',
+      modeSwitchLabel: 'मोड',
+      resetView: 'व्यू रीसेट',
+      metricSublabels: {
+        atp: 'ऊर्जा',
+        oxygen: 'ऑक्सीजन',
+        ph: 'अम्ल/क्षार',
+        osmotic: 'जल संतुलन',
+        deltaPsi: 'बैटरी चार्ज',
+      },
+    },
+    callouts: {
+      nucTitle: 'केंद्रक (Nucleus)',
+      nucSub: 'DNA कंट्रोल सेंटर',
+      mitoTitle: 'माइटोकॉन्ड्रिया',
+      mitoSub: 'ATP: {rpm} RPM',
+      golgiTitle: 'गॉल्जी बॉडी',
+      golgiSub: 'प्रोटीन पैकिंग',
+      lysoTitle: 'लाइसोसोम',
+      lysoSub: 'कोशिका सफ़ाई (pH 4.8)',
+      erTitle: 'ER',
+      erSub: 'प्रोटीन फैक्ट्री',
+      flagTitle: 'फ्लैजेलम',
+      flagSub: 'गति सक्रिय',
+      dnaHelixTitle: 'DNA डबल हेलिक्स',
+      dnaHelixSub: 'आनुवंशिक ब्लूप्रिंट',
+      mrnaTitle: 'mRNA स्ट्रैंड',
+      mrnaSub: 'संदेश कॉपी',
+      ribosomeTitle: 'राइबोसोम',
+      ribosomeSub: 'प्रोटीन निर्माता',
+      proteinTitle: 'प्रोटीन चेन',
+      proteinSub: 'अमीनो एसिड',
+    },
+    objectiveHints: {
+      sandbox: '3D कोशिका घुमाने के लिए ड्रैग करें • सीखने के लिए किसी भी अंग पर टैप करें • प्रयोग के लिए TOOLS खोलें',
+      dna_lab: 'जीन बदलने और प्रोटीन का बदलाव देखने के लिए नीचे DNA अक्षर (A/U/C/G) पर टैप करें',
+      tissue_swarm: 'स्वस्थ कोशिकाओं को वायरस से बचाने के लिए मैक्रोफेज या इंटरफेरॉन वेव तैनात करें',
+      immune_defense: 'वायरस हमले देखें — कोशिका बचाने के लिए एंटीबॉडी और मैक्रोफेज सक्रिय करें',
+    },
+    view: {
+      viewButton: 'व्यू',
+      opticalMode: 'ऑप्टिकल फ़िल्टर',
+      slicer: '3D क्रॉस-सेक्शन',
+      sliceCell: 'सेल काटें',
+      reset: 'रीसेट',
+      bright: 'ब्राइट',
+      fluoro: 'फ़्लोरो',
+      phase: 'फ़ेज़',
+      sem: 'SEM',
+    },
+    hints: {
+      lowGlucose: 'कम ग्लूकोज़',
+      lowOxygen: 'कम O₂',
+      highToxin: 'उच्च तनाव',
+      lowPh: 'कम pH',
+      viralAlert: 'वायरल चेतावनी',
+      actionNeeded: 'कार्रवाई ज़रूरी',
+    },
+    feedback: {
+      glucose: 'ग्लूकोज़ जोड़ा गया → माइटोकॉन्ड्रिया अधिक ATP ऊर्जा बना रहे हैं',
+      oxygen: 'ऑक्सीजन जोड़ी गई → श्वसन से ATP ऊर्जा बढ़ी',
+      toxin: 'टॉक्सिन जोड़ा गया → तनाव बढ़ा और कोशिका अम्लीय हुई!',
+      antibodies: 'एंटीबॉडी तैनात → वायरस सफ़ाई के लिए टैग हो रहे हैं',
+      virions: 'वायरस डाला गया → वायरल लोड बढ़ा, प्रतिरक्षा रक्षक सक्रिय',
+      pumps: 'आयन पंप अपग्रेड → अतिरिक्त पानी बाहर निकालकर कोशिका स्थिर',
+      hypotonic: 'अधिक पानी → कोशिका फूल रही है! फटने (लाइसिस) का ख़तरा',
+      hypertonic: 'नमकीन माहौल → पानी कोशिका से बाहर निकलता है, झिल्ली सिकुड़ती है',
+      isotonic: 'संतुलित पानी → कोशिका का दबाव सामान्य हो गया',
+      heatVent: 'गर्मी बढ़ रही है → प्रोटीन अपना आकार खोने लगते हैं',
+      crispr: 'DNA लैब तैयार → जीन बदलने के लिए अक्षर एडिट करें',
+      crisprCut: 'CRISPR कैंची ने लक्ष्य DNA काटा — एडिट रिपेयर हो गया!',
+      geneGfp: 'GFP चालू → जेलिफ़िश प्रोटीन से कोशिका हरी चमकती है',
+      geneFla: 'फ्लैजेलिन चालू → कोशिका के तैरने के लिए पूँछ (फ्लैजेलम) उगती है',
+      geneHbb: 'सिकल-सेल जीन चालू → हीमोग्लोबिन कठोर सिकल आकार में बदलता है',
+      geneSox: 'थर्मोस्टेबल जीन चालू → हीट-शील्ड प्रोटीन उच्च तापमान से बचाते हैं',
+      codonTemplate: 'कोडॉन {old} → {new}: अमीनो एसिड {aa1} → {aa2} (स्थिरता: {stab}%)',
+      lowO2Tip: 'कम O₂ — टूल्स में ऑक्सीजन जोड़ें',
+      lowGlucoseTip: 'कम ईंधन — टूल्स में ग्लूकोज़ जोड़ें',
+      lowPhTip: 'अधिक अम्लीय — ऑक्सीजन जोड़कर साफ़ करें',
+      viralTip: 'वायरस हमला — टूल्स में एंटीबॉडी तैनात करें',
+      heatTip: 'अधिक गर्मी — प्रोटीन खुल सकते हैं',
+    },
   },
 };
 
@@ -537,11 +1512,8 @@ export function detectInitialLanguage(): LanguageCode {
     if (saved === 'en' || saved === 'ar' || saved === 'hi') {
       return saved;
     }
-    const navLang = (navigator.language || 'en').toLowerCase();
-    if (navLang.startsWith('ar')) return 'ar';
-    if (navLang.startsWith('hi')) return 'hi';
   } catch {
-    // Ignore storage/navigator errors
+    // Ignore storage errors
   }
   return 'en';
 }

@@ -18,21 +18,55 @@ class OrganicAudioSynth {
   private droneOsc1: OscillatorNode | null = null;
   private droneOsc2: OscillatorNode | null = null;
   private heartbeatOsc: OscillatorNode | null = null;
-  private heartbeatGain: GainNode | null = null;
+  private pulseLFO: OscillatorNode | null = null;
   private masterGain: GainNode | null = null;
   private isAmbientRunning: boolean = false;
+  private lifecycleBound: boolean = false;
 
   constructor() {
     // AudioContext will be initialized on first user interaction
+    this.bindLifecycleHandlers();
+  }
+
+  private bindLifecycleHandlers(): void {
+    if (this.lifecycleBound || typeof window === 'undefined' || typeof document === 'undefined') {
+      return;
+    }
+    this.lifecycleBound = true;
+    const handleBackground = () => {
+      this.suspend();
+    };
+    const handleForeground = () => {
+      if (!document.hidden && !this.isMuted && this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        handleBackground();
+      } else {
+        handleForeground();
+      }
+    });
+    window.addEventListener('pagehide', handleBackground);
+    window.addEventListener('blur', handleBackground);
+  }
+
+  public suspend(): void {
+    this.stopAmbientHum();
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
   }
 
   private initContext(): AudioContext | null {
+    if (typeof document !== 'undefined' && document.hidden) return null;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(0.7, this.ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(this.isMuted ? 0 : 0.45, this.ctx.currentTime);
         this.masterGain.connect(this.ctx.destination);
       }
     }
@@ -44,8 +78,11 @@ class OrganicAudioSynth {
 
   public setMuted(muted: boolean): void {
     this.isMuted = muted;
+    if (muted) {
+      this.stopAmbientHum();
+    }
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(muted ? 0 : 0.7, this.ctx.currentTime);
+      this.masterGain.gain.setValueAtTime(muted ? 0 : 0.45, this.ctx.currentTime);
     }
   }
 
@@ -54,64 +91,11 @@ class OrganicAudioSynth {
   }
 
   /**
-   * Starts ambient cytoplasmic drone and rhythmic biological pulse
+   * Keeps idle lab silent (avoids 42-57 Hz speaker buzz/rattle on mobile devices).
    */
   public startAmbientHum(): void {
-    if (this.isAmbientRunning) return;
-    const ctx = this.initContext();
-    if (!ctx || !this.masterGain) return;
-
-    try {
-      this.ambientGain = ctx.createGain();
-      this.ambientGain.gain.setValueAtTime(this.isMuted ? 0 : 0.12, ctx.currentTime);
-      this.ambientGain.connect(this.masterGain);
-
-      // Binaural low-frequency cytoplasmic hum (55 Hz & 57.5 Hz)
-      this.droneOsc1 = ctx.createOscillator();
-      this.droneOsc1.type = 'sine';
-      this.droneOsc1.frequency.setValueAtTime(55, ctx.currentTime);
-
-      this.droneOsc2 = ctx.createOscillator();
-      this.droneOsc2.type = 'triangle';
-      this.droneOsc2.frequency.setValueAtTime(57.5, ctx.currentTime);
-
-      const droneFilter = ctx.createBiquadFilter();
-      droneFilter.type = 'lowpass';
-      droneFilter.frequency.setValueAtTime(140, ctx.currentTime);
-
-      this.droneOsc1.connect(droneFilter);
-      this.droneOsc2.connect(droneFilter);
-      droneFilter.connect(this.ambientGain);
-
-      this.droneOsc1.start();
-      this.droneOsc2.start();
-
-      // Rhythmic cellular heartbeat pulse
-      this.heartbeatOsc = ctx.createOscillator();
-      this.heartbeatOsc.type = 'sine';
-      this.heartbeatOsc.frequency.setValueAtTime(42, ctx.currentTime);
-
-      this.heartbeatGain = ctx.createGain();
-      this.heartbeatGain.gain.setValueAtTime(0.001, ctx.currentTime);
-
-      const pulseLFO = ctx.createOscillator();
-      pulseLFO.frequency.setValueAtTime(0.85, ctx.currentTime); // ~51 BPM metabolic rhythm
-      const lfoGain = ctx.createGain();
-      lfoGain.gain.setValueAtTime(0.08, ctx.currentTime);
-
-      pulseLFO.connect(lfoGain);
-      lfoGain.connect(this.heartbeatGain.gain);
-
-      this.heartbeatOsc.connect(this.heartbeatGain);
-      this.heartbeatGain.connect(this.ambientGain);
-
-      this.heartbeatOsc.start();
-      pulseLFO.start();
-
-      this.isAmbientRunning = true;
-    } catch {
-      // Audio setup fallback
-    }
+    // Intentionally silent when idle; crisp tactile action SFX remain active.
+    return;
   }
 
   public stopAmbientHum(): void {
@@ -120,13 +104,20 @@ class OrganicAudioSynth {
       this.droneOsc1?.stop();
       this.droneOsc2?.stop();
       this.heartbeatOsc?.stop();
+      this.pulseLFO?.stop();
       this.droneOsc1?.disconnect();
       this.droneOsc2?.disconnect();
       this.heartbeatOsc?.disconnect();
+      this.pulseLFO?.disconnect();
       this.ambientGain?.disconnect();
     } catch {
       // Audio cleanup fallback
     }
+    this.droneOsc1 = null;
+    this.droneOsc2 = null;
+    this.heartbeatOsc = null;
+    this.pulseLFO = null;
+    this.ambientGain = null;
     this.isAmbientRunning = false;
   }
 
@@ -390,10 +381,10 @@ class OrganicAudioSynth {
 
     const t = ctx.currentTime;
 
-    // Sharp laser snip sweep
+    // Sharp laser snip sweep (softened triangle wave for clean phone speaker playback)
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sawtooth';
+    osc.type = 'triangle';
     osc.frequency.setValueAtTime(1950, t);
     osc.frequency.exponentialRampToValueAtTime(220, t + 0.14);
 

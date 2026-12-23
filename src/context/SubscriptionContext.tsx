@@ -21,6 +21,8 @@ interface SubscriptionContextValue {
   trialRemainingSeconds: number;
   /** Available subscription plans */
   products: SubscriptionProduct[];
+  /** Live height in CSS px of the active AdMob adaptive banner (0 when hidden/Pro/web) */
+  bannerHeight: number;
   /** Paywall modal state */
   isPaywallOpen: boolean;
   paywallReason: string | null;
@@ -59,14 +61,9 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return diff;
   });
 
-  const [products, setProducts] = useState<SubscriptionProduct[]>(() =>
-    MONETIZATION_CONFIG.FALLBACK_PLANS.map(p => ({
-      productId: p.productId,
-      title: p.title,
-      formattedPrice: p.formattedPrice,
-    }))
-  );
+  const [products, setProducts] = useState<SubscriptionProduct[]>([]);
 
+  const [bannerHeight, setBannerHeight] = useState<number>(() => adManager.getBannerHeight());
   const [isPaywallOpen, setIsPaywallOpen] = useState(false);
   const [paywallReason, setPaywallReason] = useState<string | null>(null);
   const [isProcessingPurchase, setIsProcessingPurchase] = useState(false);
@@ -110,6 +107,11 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, []);
 
+  // Subscribe to live adaptive banner height changes so HUD never overlaps
+  useEffect(() => {
+    return adManager.onBannerHeightChange(setBannerHeight);
+  }, []);
+
   // Manage AdMob Banner visibility automatically based on Pro status
   useEffect(() => {
     if (hasProAccess) {
@@ -123,7 +125,17 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setPaywallReason(reason || null);
     setPurchaseMessage(null);
     setIsPaywallOpen(true);
-  }, []);
+    if (!hasProAccess) {
+      void adManager.prepareRewarded(false);
+    }
+    if (products.length === 0) {
+      void billingService.querySubscriptions().then((loadedProducts) => {
+        if (loadedProducts.length > 0) {
+          setProducts(loadedProducts);
+        }
+      });
+    }
+  }, [hasProAccess, products.length]);
 
   const closePaywall = useCallback(() => {
     setIsPaywallOpen(false);
@@ -202,6 +214,7 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({ 
         isSubscribed,
         trialRemainingSeconds,
         products,
+        bannerHeight,
         isPaywallOpen,
         paywallReason,
         openPaywall,

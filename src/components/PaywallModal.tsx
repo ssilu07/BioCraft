@@ -64,15 +64,23 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
     const live = products.find(p => p.productId === fallback.productId);
     return {
       ...fallback,
-      formattedPrice: live?.formattedPrice || fallback.formattedPrice,
+      formattedPrice: live?.formattedPrice?.trim() || '',
       title: live?.title || fallback.title,
     };
   });
 
   return (
-    <div dir={dir} className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="paywall-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md"
+    >
       <div
-        className={`relative w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-3xl border p-5 sm:p-6 flex flex-col gap-4 shadow-2xl ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-lg overflow-y-auto rounded-3xl border p-5 sm:p-6 flex flex-col gap-4 shadow-2xl ${
           isDark
             ? 'bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 border-amber-400/40 text-slate-100 shadow-[0_0_60px_rgba(245,158,11,0.2)]'
             : 'bg-white border-amber-500/40 text-slate-900 shadow-2xl'
@@ -82,7 +90,7 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
         <button
           onClick={closePaywall}
           aria-label="Close Pro Upgrade Modal"
-          className={`absolute top-4 right-4 p-1.5 rounded-xl border transition-all ${
+          className={`absolute top-4 end-4 p-1.5 rounded-xl border transition-all ${
             isDark
               ? 'bg-slate-900/70 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
               : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-600'
@@ -92,13 +100,13 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
         </button>
 
         {/* Header */}
-        <div className="flex items-center gap-3 pr-8">
+        <div className="flex items-center gap-3 pe-8">
           <div className="flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 text-slate-950 shadow-lg shrink-0">
             <Crown size={24} strokeWidth={2.5} />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <h2 className="text-lg sm:text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400">
+              <h2 id="paywall-modal-title" className="text-lg sm:text-xl font-black tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-amber-300 via-yellow-200 to-orange-400">
                 BioCraft Pro
               </h2>
               <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-400 border border-amber-400/40">
@@ -162,9 +170,8 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
                   </span>
                 </div>
                 <div className="flex items-baseline gap-1 mt-1">
-                  <span className="text-xl font-black">{plan.formattedPrice}</span>
-                  <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {plan.periodLabel}
+                  <span className="text-lg font-black">
+                    {plan.productId.includes('lifetime') ? 'Lifetime Access' : 'Monthly Plan'}
                   </span>
                 </div>
                 <p className={`text-[10px] mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>

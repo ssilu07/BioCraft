@@ -273,7 +273,7 @@ export class ImmuneSystemEngine {
     dt: number,
     cellCenterX: number,
     cellCenterY: number,
-    cellRadius: number,
+    _cellRadius: number,
     membraneNodes: { x: number; y: number }[],
     speedMultiplier: number = 1.0
   ): {

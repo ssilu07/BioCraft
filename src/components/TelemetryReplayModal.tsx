@@ -10,6 +10,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { TelemetryRecorder, TelemetrySample } from '../engine/TelemetryRecorder';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useLanguage } from '../context/LanguageContext';
 import {
   X,
   Activity,
@@ -89,6 +90,7 @@ export const TelemetryReplayModal: React.FC<TelemetryReplayModalProps> = ({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [replaySpeed, setReplaySpeed] = useState<1 | 2 | 4>(1);
   const [exported, setExported] = useState<boolean>(false);
+  const { t, dir } = useLanguage();
 
   const samples = recorder.samples;
   const events = recorder.events;
@@ -168,9 +170,17 @@ export const TelemetryReplayModal: React.FC<TelemetryReplayModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="telemetry-replay-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[90vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/40 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -193,8 +203,8 @@ export const TelemetryReplayModal: React.FC<TelemetryReplayModalProps> = ({
               <Activity size={20} />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                Experiment Telemetry &amp; Time-Lapse Replay
+              <h2 id="telemetry-replay-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight">
+                {t.telemetryReplay.title}
               </h2>
               <p className="text-xs text-slate-400">
                 500ms ring-buffer ({samples.length} / 240 samples · {events.length} events)
@@ -215,11 +225,12 @@ export const TelemetryReplayModal: React.FC<TelemetryReplayModalProps> = ({
               }`}
             >
               {exported ? <Check size={14} /> : <Download size={14} />}
-              <span>{exported ? 'Exported CSV' : 'Export CSV'}</span>
+              <span>{exported ? 'Exported CSV' : t.telemetryReplay.exportCsv}</span>
             </button>
 
             <button
               onClick={onClose}
+              aria-label={t.telemetryReplay.closeLabel}
               className={`p-2 rounded-xl border transition-all ${
                 isDark
                   ? 'border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white'

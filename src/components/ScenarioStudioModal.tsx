@@ -35,6 +35,7 @@ import {
 import { PRESET_GENES } from '../engine/GeneticsTranslator';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticService } from '../services/HapticService';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ScenarioStudioModalProps {
   isOpen: boolean;
@@ -59,6 +60,7 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
   const [importFeedback, setImportFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState<boolean>(false);
   const [copiedUrl, setCopiedUrl] = useState<boolean>(false);
+  const { t, dir } = useLanguage();
 
   const labCode = useMemo(() => encodeLabCode(config), [config]);
   const difficulty = useMemo(() => estimateScenarioDifficulty(config), [config]);
@@ -113,9 +115,17 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="scenario-studio-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-sm"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/35 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -128,11 +138,11 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
               <FlaskConical size={20} className="text-cyan-400" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                Scenario Studio &amp; Lab Report Suite
+              <h2 id="scenario-studio-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight">
+                {t.scenarioStudio.title}
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Design custom missions, share BC1 Lab Codes, or export clinical experiment reports
+                {t.scenarioStudio.subtitle}
               </p>
             </div>
           </div>
@@ -147,7 +157,7 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
                 }`}
               >
                 <Sliders size={12} />
-                <span>Scenario Studio</span>
+                <span>{t.scenarioStudio.studioTab}</span>
               </button>
               <button
                 onClick={() => setActiveTab('report')}
@@ -156,7 +166,7 @@ export const ScenarioStudioModal: React.FC<ScenarioStudioModalProps> = ({
                 }`}
               >
                 <FileText size={12} />
-                <span>Lab Report</span>
+                <span>{t.scenarioStudio.reportTab}</span>
               </button>
             </div>
 

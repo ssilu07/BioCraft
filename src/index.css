@@ -1,10 +1,27 @@
 @import "tailwindcss";
 
+:root {
+  --ad-banner-height: 0px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 @layer base {
-  body {
+  html, body, #root {
     background-color: #030712;
+    max-width: 100%;
+    overflow-x: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button, a, [role="button"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
     color: #f1f5f9;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  }
+  code, pre, .font-mono {
+    font-family: 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
   }
 }
 
@@ -24,6 +41,15 @@
   50% { transform: translateY(-4px); }
 }
 
+@keyframes opacity-subtle {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+.animate-status-soft {
+  animation: opacity-subtle 2.2s ease-in-out infinite;
+}
+
 .animate-pulse-subtle {
   animation: pulse-subtle 3s ease-in-out infinite;
 }
@@ -34,6 +60,75 @@
 
 .animate-float {
   animation: float-gentle 4s ease-in-out infinite;
+}
+
+@keyframes float-feedback-chip {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.88);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, 0px) scale(1.04);
+  }
+  75% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.96);
+  }
+}
+
+.animate-feedback-chip {
+  animation: float-feedback-chip 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hint-glow-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55), 0 0 12px rgba(56, 189, 248, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(56, 189, 248, 0), 0 0 18px rgba(56, 189, 248, 0.55);
+  }
+}
+
+.animate-hint-glow {
+  animation: hint-glow-pulse 1.6s ease-in-out infinite;
+}
+
+/* Eco Mode & Mobile WebView GPU Blur Reduction
+ * Eliminates expensive simultaneous backdrop-blur passes over WebGL canvas
+ * while preserving crisp high-contrast semi-transparent panel surfaces. */
+[data-quality="eco"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+[data-quality="eco"] .glass-panel,
+[data-quality="eco"] .glass-panel-elevated {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(8, 15, 30, 0.94);
+}
+
+[data-quality="eco"] .eco-surface-dark {
+  background-color: rgba(2, 6, 23, 0.94) !important;
+}
+
+[data-quality="eco"] .eco-surface-light {
+  background-color: rgba(255, 255, 255, 0.97) !important;
+}
+
+@media (max-width: 767px) {
+  .eco-mobile-surface [class*="backdrop-blur-md"],
+  .eco-mobile-surface [class*="backdrop-blur-xl"],
+  .eco-mobile-surface [class*="backdrop-blur-sm"],
+  .eco-mobile-surface [class*="backdrop-blur-xs"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
 }
 
 /* Glassmorphism Classes */

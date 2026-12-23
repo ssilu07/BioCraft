@@ -17,11 +17,14 @@ import {
   Zap,
   ShieldAlert,
   FileWarning,
-  X
+  X,
+  PlayCircle
 } from 'lucide-react';
 import { AutopsyReport } from '../engine/BioPilotDiagnostics';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticFeedback } from '../services/HapticService';
+import { useSubscription } from '../context/SubscriptionContext';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AutopsyModalProps {
   isOpen: boolean;
@@ -39,6 +42,8 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
   theme
 }) => {
   const [copied, setCopied] = useState(false);
+  const { hasProAccess, isWatchingAd, watchAdForTrial } = useSubscription();
+  const { t, dir } = useLanguage();
 
   if (!isOpen || !report) return null;
 
@@ -93,9 +98,17 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-md animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="autopsy-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-md animate-fade-in"
+    >
       <div
-        className={`relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-xl overflow-y-auto rounded-2xl border shadow-2xl transition-all ${
           isDark
             ? 'bg-slate-950/95 border-rose-500/40 text-slate-100 shadow-[0_0_50px_rgba(244,63,94,0.2)]'
             : 'bg-white border-rose-300 text-slate-900 shadow-2xl'
@@ -103,9 +116,9 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
       >
         {/* Toast notification for copy */}
         {copied && (
-          <div className="absolute top-3 right-12 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-white text-xs font-bold shadow-lg">
+          <div className="absolute top-3 end-12 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-white text-xs font-bold shadow-lg">
             <Check size={13} />
-            <span>Autopsy Card Copied!</span>
+            <span>{t.autopsy.copied}</span>
           </div>
         )}
 
@@ -130,7 +143,7 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-extrabold uppercase tracking-wider bg-rose-500 text-white">
-                  Forensic Autopsy
+                  {t.autopsy.badge}
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold border ${
@@ -142,7 +155,7 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
                   {report.forensicCode}
                 </span>
               </div>
-              <h2 className="text-base sm:text-lg font-extrabold mt-1 tracking-tight">
+              <h2 id="autopsy-modal-title" className="text-base sm:text-lg font-extrabold mt-1 tracking-tight">
                 {report.primaryCause}
               </h2>
             </div>
@@ -150,7 +163,7 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
 
           <button
             onClick={onClose}
-            aria-label="Close Autopsy Modal"
+            aria-label={t.autopsy.closeLabel}
             className={`p-1.5 rounded-lg transition-colors ${
               isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
             }`}
@@ -168,7 +181,7 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
           {/* Final Vitals Snapshot Grid */}
           <div>
             <h3 className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400 mb-2">
-              Final Vitals Snapshot at Cytolysis
+              {t.autopsy.vitalsHeading}
             </h3>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {vitals.map((item) => {
@@ -223,25 +236,50 @@ export const AutopsyModal: React.FC<AutopsyModalProps> = ({
           </div>
 
           {/* Actions */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
-            <button
-              onClick={handleReviveClick}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white text-sm font-bold shadow-lg transition-all active:scale-95"
-            >
-              <RotateCcw size={16} />
-              <span>Revive & Retry</span>
-            </button>
-            <button
-              onClick={handleCopyShare}
-              className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${
-                isDark
-                  ? 'bg-slate-900 border-slate-700 hover:border-cyan-500/50 text-slate-200'
-                  : 'bg-slate-100 border-slate-300 hover:border-cyan-600 text-slate-800'
-              }`}
-            >
-              {copied ? <Check size={16} className="text-emerald-400" /> : <Share2 size={16} />}
-              <span>{copied ? 'Copied!' : 'Copy / Share Autopsy Card'}</span>
-            </button>
+          <div className="flex flex-col gap-2 pt-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <button
+                onClick={handleReviveClick}
+                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white text-sm font-bold shadow-lg transition-all active:scale-95"
+              >
+                <RotateCcw size={16} />
+                <span>Revive & Retry</span>
+              </button>
+              <button
+                onClick={handleCopyShare}
+                className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border text-sm font-semibold transition-all active:scale-95 ${
+                  isDark
+                    ? 'bg-slate-900 border-slate-700 hover:border-cyan-500/50 text-slate-200'
+                    : 'bg-slate-100 border-slate-300 hover:border-cyan-600 text-slate-800'
+                }`}
+              >
+                {copied ? <Check size={16} className="text-emerald-400" /> : <Share2 size={16} />}
+                <span>{copied ? 'Copied!' : 'Copy / Share Autopsy Card'}</span>
+              </button>
+            </div>
+            {!hasProAccess && (
+              <button
+                disabled={isWatchingAd}
+                onClick={async () => {
+                  const ok = await watchAdForTrial();
+                  if (ok) {
+                    onRevive();
+                  }
+                }}
+                className={`w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl border text-xs font-bold transition-all active:scale-95 disabled:opacity-60 ${
+                  isDark
+                    ? 'bg-amber-500/15 border-amber-400/50 text-amber-300 hover:bg-amber-500/25'
+                    : 'bg-amber-50 border-amber-400 text-amber-800 hover:bg-amber-100'
+                }`}
+              >
+                <PlayCircle size={15} />
+                <span>
+                  {isWatchingAd
+                    ? 'Loading Rewarded Video...'
+                    : 'Watch Short Video: Revive + 15-Min Ad-Free Pro Pass'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </div>

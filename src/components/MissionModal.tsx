@@ -8,8 +8,7 @@
  */
 
 import React, { useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { MISSIONS, MissionDefinition } from '../engine/GameMissions';
+import { MISSIONS } from '../engine/GameMissions';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { Target, CheckCircle2, AlertCircle, X, ChevronRight, Award, Sparkles, Lock } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
@@ -40,22 +39,12 @@ export const MissionModal: React.FC<MissionModalProps> = ({
   const isDark = theme === 'dark';
   const { hasProAccess } = useSubscription();
   const { t, dir } = useLanguage();
-  // Fire confetti and play fanfare when mission is completed
+  // Play subtle completion chime only when modal is open and mission is completed
   useEffect(() => {
-    if (isMissionCompleted) {
+    if (isOpen && isMissionCompleted) {
       audioSynth.playMitosisCelebration();
-      try {
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 },
-          colors: ['#06b6d4', '#84cc16', '#facc15', '#ec4899', '#38bdf8']
-        });
-      } catch {
-        // Fallback
-      }
     }
-  }, [isMissionCompleted]);
+  }, [isOpen, isMissionCompleted]);
 
   if (!isOpen) return null;
 
@@ -63,9 +52,17 @@ export const MissionModal: React.FC<MissionModalProps> = ({
   const localizedMission = t.missions.items[currentMission.id];
 
   return (
-    <div dir={dir} className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mission-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md"
+    >
       <div
-        className={`relative w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-3xl border p-4 sm:p-6 flex flex-col gap-4 shadow-2xl transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-2xl overflow-y-auto rounded-3xl border p-4 sm:p-6 flex flex-col gap-3.5 shadow-2xl transition-all ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/30 text-slate-100 shadow-[0_0_50px_rgba(6,182,212,0.25)]'
             : 'bg-white/95 border-slate-300 text-slate-900 shadow-xl'
@@ -74,7 +71,8 @@ export const MissionModal: React.FC<MissionModalProps> = ({
         {/* Close Button */}
         <button
           onClick={onClose}
-          className={`absolute top-4 right-4 p-1.5 rounded-xl border transition-all ${
+          aria-label="Close Missions Modal"
+          className={`absolute top-4 end-4 p-1.5 rounded-xl border transition-all ${
             isDark
               ? 'bg-slate-900/60 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
               : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-600 hover:text-slate-900'
@@ -89,7 +87,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
             <Target size={24} />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-100 to-lime-300 font-sans">
+            <h2 id="mission-modal-title" className="text-lg font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-100 to-lime-300 font-sans">
               {t.missions.modalTitle}
             </h2>
             <p className="text-xs text-slate-400 font-mono">
@@ -100,17 +98,17 @@ export const MissionModal: React.FC<MissionModalProps> = ({
 
         {/* Victory Celebration Card (If Active Mission is Completed) */}
         {isMissionCompleted && (
-          <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-950/90 via-slate-900/90 to-cyan-950/90 border border-emerald-400/60 shadow-[0_0_25px_rgba(16,185,129,0.3)] animate-pulse-subtle flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-400/40">
-                <Award size={22} />
+          <div className="p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/90 via-slate-900/90 to-cyan-950/90 border border-emerald-400/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-400/40 shrink-0">
+                <Award size={20} />
               </div>
-              <div>
-                <div className="text-sm font-black text-emerald-300 flex items-center gap-1.5">
-                  <Sparkles size={14} className="text-amber-400" />
-                  MISSION ACCOMPLISHED! MITOSIS ACHIEVED
+              <div className="min-w-0">
+                <div className="text-xs sm:text-sm font-black text-emerald-300 flex items-center gap-1.5 leading-snug">
+                  <Sparkles size={13} className="text-amber-400 shrink-0" />
+                  <span>MISSION ACCOMPLISHED</span>
                 </div>
-                <div className="text-xs text-slate-300 font-mono">
+                <div className="text-[11px] text-slate-300 font-mono leading-snug">
                   Cell successfully duplicated into 2 healthy daughter cells.
                 </div>
               </div>
@@ -119,7 +117,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
             {activeMissionId < 5 && (
               <button
                 onClick={() => onSelectMission(activeMissionId + 1)}
-                className="flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all shadow-md shrink-0"
+                className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition-all shadow-md shrink-0"
               >
                 <span>Next Mission</span>
                 <ChevronRight size={14} />
@@ -129,7 +127,7 @@ export const MissionModal: React.FC<MissionModalProps> = ({
         )}
 
         {/* Mission Level Selector Pills */}
-        <div className="grid grid-cols-5 gap-2">
+        <div className="flex gap-1.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:gap-2">
           {MISSIONS.map(mission => {
             const isSelected = mission.id === activeMissionId;
             const isLocked = !FREE_TIER_LIMITS.FREE_MISSION_IDS.includes(mission.id) && !hasProAccess;
@@ -137,9 +135,9 @@ export const MissionModal: React.FC<MissionModalProps> = ({
               <button
                 key={mission.id}
                 onClick={() => onSelectMission(mission.id)}
-                className={`relative flex flex-col items-center justify-center p-2.5 rounded-xl border text-center transition-all ${
+                className={`relative flex flex-col items-center justify-center min-w-[74px] sm:min-w-0 px-2 py-2 rounded-xl border text-center transition-all shrink-0 ${
                   isSelected
-                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300 shadow-[0_0_12px_rgba(6,182,212,0.4)] scale-102'
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-300'
                     : isLocked
                     ? 'bg-slate-900/35 border-amber-500/25 text-slate-400 hover:border-amber-400/50 hover:text-amber-200'
                     : 'bg-slate-900/50 border-slate-800 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
@@ -149,8 +147,8 @@ export const MissionModal: React.FC<MissionModalProps> = ({
                   <Lock size={10} className="absolute top-1.5 right-1.5 text-amber-400" />
                 )}
                 <span className="text-[10px] font-mono font-bold text-slate-400">LVL {mission.id}</span>
-                <span className="text-xs font-bold truncate max-w-full">
-                  {mission.title.split(' ')[0]}
+                <span className="text-[11px] font-bold truncate max-w-full">
+                  {mission.title.replace(/^The\s+/i, '').split(' ')[0]}
                 </span>
               </button>
             );

@@ -86,10 +86,11 @@ export const OnboardingTour: React.FC<OnboardingTourProps> = ({
       dir={dir}
       role="dialog"
       aria-label="BioCraft Quick Guide"
-      className="fixed inset-x-0 bottom-20 sm:bottom-24 z-[65] flex justify-center px-3 pointer-events-none"
+      style={{ bottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 64px)' }}
+      className="fixed inset-x-0 z-[65] flex justify-center px-2.5 pointer-events-none"
     >
       <div
-        className={`pointer-events-auto w-full max-w-md rounded-3xl border p-4 sm:p-5 backdrop-blur-xl shadow-2xl transition-all ${
+        className={`pointer-events-auto w-full max-w-sm rounded-2xl border p-3 sm:p-4 backdrop-blur-xl shadow-2xl transition-all ${
           isDark
             ? 'bg-slate-950/92 border-cyan-400/50 text-slate-100 shadow-[0_12px_48px_rgba(6,182,212,0.28)]'
             : 'bg-white/95 border-cyan-500/50 text-slate-900 shadow-xl'

@@ -15,6 +15,7 @@ import {
   formatDailyShareText
 } from '../engine/DailyChallengeEngine';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useLanguage } from '../context/LanguageContext';
 import {
   X,
   Flame,
@@ -66,6 +67,7 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
   theme
 }) => {
   const [copied, setCopied] = useState(false);
+  const { t, dir } = useLanguage();
   const isDark = theme === 'dark';
 
   if (!isOpen) return null;
@@ -89,9 +91,17 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="daily-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in"
+    >
       <div
-        className={`relative w-full max-w-2xl max-h-[88vh] flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-2xl flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-slate-950/95 border-amber-500/40 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -115,8 +125,8 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                  Daily Bio-Crisis
+                <h2 id="daily-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight">
+                  {t.daily.title}
                 </h2>
                 <span
                   className={`inline-flex items-center gap-1 text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border ${
@@ -130,13 +140,14 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Deterministic global daily scenario · Ranked efficiency grading
+                {t.daily.subtitle}
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={t.daily.closeLabel}
             className={`p-2 rounded-xl border transition-all ${
               isDark
                 ? 'border-slate-700 hover:bg-slate-800 text-slate-400 hover:text-white'
@@ -150,46 +161,48 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Streak & Best Stats */}
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-2 items-stretch">
             <div
-              className={`p-3 rounded-2xl border text-center ${
+              className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-between h-full ${
                 isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="flex items-center justify-center gap-1 text-xs font-semibold text-orange-400">
-                <Flame size={14} />
-                <span>Streak</span>
+              <div className="flex items-center justify-center gap-1 text-[10px] sm:text-xs font-semibold text-orange-400 min-h-[1.75rem] leading-tight">
+                <Flame size={13} className="shrink-0" />
+                <span>{t.daily.streak}</span>
               </div>
-              <div className="text-xl font-black font-mono mt-0.5">
+              <div className="text-lg sm:text-xl font-black font-mono mt-0.5">
                 {progress.currentStreak}d
               </div>
             </div>
 
             <div
-              className={`p-3 rounded-2xl border text-center ${
+              className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-between h-full ${
                 isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="flex items-center justify-center gap-1 text-xs font-semibold text-amber-400">
-                <Trophy size={14} />
-                <span>Best Streak</span>
+              <div className="flex items-center justify-center gap-1 text-[10px] sm:text-xs font-semibold text-amber-400 min-h-[1.75rem] leading-tight">
+                <Trophy size={13} className="shrink-0" />
+                <span>{t.daily.bestStreak}</span>
               </div>
-              <div className="text-xl font-black font-mono mt-0.5">
+              <div className="text-lg sm:text-xl font-black font-mono mt-0.5">
                 {progress.bestStreak}d
               </div>
             </div>
 
             <div
-              className={`p-3 rounded-2xl border text-center ${
+              className={`p-2.5 sm:p-3 rounded-2xl border text-center flex flex-col items-center justify-between h-full ${
                 isDark ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50 border-slate-200'
               }`}
             >
-              <div className="text-xs font-semibold text-cyan-400">Today&apos;s Best</div>
-              <div className="text-xl font-black font-mono mt-0.5">
+              <div className="flex items-center justify-center text-[10px] sm:text-xs font-semibold text-cyan-400 min-h-[1.75rem] leading-tight">
+                Today&apos;s Best
+              </div>
+              <div className="text-lg sm:text-xl font-black font-mono mt-0.5">
                 {progress.todayBestRank ? (
                   <span>
                     {progress.todayBestRank}{' '}
-                    <span className="text-xs font-normal text-slate-400">
+                    <span className="text-[11px] sm:text-xs font-normal text-slate-400">
                       ({progress.todayBestScore})
                     </span>
                   </span>

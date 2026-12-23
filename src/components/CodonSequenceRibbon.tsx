@@ -8,7 +8,6 @@
  */
 
 import React, { useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import {
   GeneticsEngine,
   PRESET_GENES,
@@ -18,16 +17,16 @@ import {
 } from '../engine/GeneticsTranslator';
 import { audioSynth } from '../engine/OrganicAudioSynth';
 import { hapticFeedback } from '../services/HapticService';
-import { Dna3DIcon } from './Bio3DIcons';
 import { Scissors, Plus, Trash2, RotateCcw, ChevronUp, ChevronDown, Dna, Lock } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
+import { useLanguage } from '../context/LanguageContext';
 import { FREE_TIER_LIMITS } from '../config/monetizationConfig';
 
 interface CodonSequenceRibbonProps {
   activeGeneId: string;
   onSelectGene: (geneId: string) => void;
   mRnaSequence: string;
-  onUpdateMRna: (newMRna: string) => void;
+  onUpdateMRna: (newMRna: string, editedCodonIndex?: number) => void;
   translationResult: {
     codons: CodonTranslationResult[];
     polypeptide: AminoAcidInfo[];
@@ -50,7 +49,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
   theme,
   isExpanded: controlledExpanded,
   onToggleExpanded,
-  isMobile = false
+  isMobile: _isMobile = false
 }) => {
   const [internalExpanded, setInternalExpanded] = useState<boolean>(() => {
     return typeof window !== 'undefined' ? window.innerWidth >= 768 : true;
@@ -58,6 +57,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
   const [selectedCodonIndex, setSelectedCodonIndex] = useState<number>(0);
   const [mutationType, setMutationType] = useState<'substitute' | 'insert' | 'delete'>('substitute');
   const { hasProAccess } = useSubscription();
+  const { t } = useLanguage();
 
   const isExpanded = controlledExpanded !== undefined ? controlledExpanded : internalExpanded;
 
@@ -92,7 +92,7 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
       chars.splice(charIndex, 1);
     }
 
-    onUpdateMRna(chars.join(''));
+    onUpdateMRna(chars.join(''), selectedCodonIndex);
   };
 
   const resetCurrentGene = () => {
@@ -102,14 +102,13 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
     audioSynth.playNucleotideClick('A');
   };
 
-  const activeGene = PRESET_GENES.find(g => g.id === activeGeneId) || PRESET_GENES[0];
-
-  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
-
   return (
     <footer
       dir="ltr"
-      className={`absolute ${isNativeBannerActive ? 'bottom-14' : 'bottom-2.5 sm:bottom-3'} left-2.5 right-2.5 sm:left-3 sm:right-3 z-30 transition-all duration-300 rounded-2xl border p-2 sm:p-3 shadow-2xl backdrop-blur-md ${
+      style={{
+        bottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 10px)',
+      }}
+      className={`absolute left-2.5 right-2.5 sm:left-3 sm:right-3 z-30 transition-all duration-300 rounded-2xl border p-2 sm:p-3 shadow-2xl backdrop-blur-md ${
         isDark
           ? 'bg-slate-950/85 border-cyan-500/30 text-slate-100'
           : 'bg-white/95 border-slate-300 text-slate-900'
@@ -124,7 +123,8 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
               audioSynth.playNucleotideClick('G');
             }}
             className="flex items-center gap-1 p-1 rounded-lg hover:bg-slate-500/20 text-cyan-500 transition-all active:scale-95 shrink-0"
-            title={isExpanded ? 'Minimize Ribbon' : 'Expand Ribbon'}
+            title={isExpanded ? t.codon.minimizeLabel : t.codon.expandLabel}
+            aria-label={isExpanded ? t.codon.minimizeLabel : t.codon.expandLabel}
           >
             {isExpanded ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
             <Dna size={15} />
@@ -133,8 +133,8 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
           <span className={`font-mono text-[11px] sm:text-xs font-bold uppercase tracking-wide whitespace-nowrap shrink-0 ${
             isDark ? 'text-cyan-400' : 'text-cyan-800'
           }`}>
-            <span className="sm:hidden">DNA:</span>
-            <span className="hidden sm:inline">DNA / mRNA Tape:</span>
+            <span className="sm:hidden">{t.codon.tapeShort}</span>
+            <span className="hidden sm:inline">{t.codon.tapeFull}</span>
           </span>
 
           {/* Gene Presets */}
@@ -165,11 +165,12 @@ export const CodonSequenceRibbon: React.FC<CodonSequenceRibbonProps> = ({
 
           <button
             onClick={resetCurrentGene}
-            title="Reset to Wild-Type Sequence"
+            title={t.codon.wildType}
+            aria-label={t.codon.wildType}
             className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-mono border border-slate-700/60 hover:border-cyan-400 text-slate-400 hover:text-cyan-400 transition-all"
           >
             <RotateCcw size={11} />
-            <span>Wild-Type</span>
+            <span>{t.codon.wildType}</span>
           </button>
         </div>
 

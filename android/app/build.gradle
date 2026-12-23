@@ -6,10 +6,10 @@ android {
 
     def appVersionCode = project.hasProperty('versionCode') ? 
         project.property('versionCode').toInteger() : 
-        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 15)
+        (System.getenv("BUILD_NUMBER") ? System.getenv("BUILD_NUMBER").toInteger() : 16)
     def appVersionName = project.hasProperty('versionName') ? 
         project.property('versionName').toString() : 
-        (System.getenv("BUILD_NAME") ?: "1.4.0")
+        (System.getenv("BUILD_NAME") ?: "1.4.1")
 
     defaultConfig {
         applicationId "com.royals.biocraft"
@@ -26,10 +26,23 @@ android {
     }
     signingConfigs {
         release {
-            storeFile file(System.getenv("KEYSTORE_FILE") ?: 'biocraft.jks')
-            storePassword System.getenv("KEYSTORE_PASSWORD") ?: '8750257510'
-            keyAlias System.getenv("KEY_ALIAS") ?: 'key0'
-            keyPassword System.getenv("KEY_PASSWORD") ?: '8750257510'
+            def keyPropsFile = rootProject.file('key.properties')
+            def keyProps = new Properties()
+            if (keyPropsFile.exists()) {
+                keyPropsFile.withInputStream { keyProps.load(it) }
+            }
+
+            def keystoreFilePath = System.getenv("KEYSTORE_FILE") ?: keyProps.getProperty("storeFile")
+            def keystorePassword = System.getenv("KEYSTORE_PASSWORD") ?: keyProps.getProperty("storePassword")
+            def releaseKeyAlias = System.getenv("KEY_ALIAS") ?: keyProps.getProperty("keyAlias")
+            def releaseKeyPassword = System.getenv("KEY_PASSWORD") ?: keyProps.getProperty("keyPassword")
+
+            if (keystoreFilePath && keystorePassword && releaseKeyAlias && releaseKeyPassword) {
+                storeFile file(keystoreFilePath)
+                storePassword keystorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
     buildFeatures {
@@ -41,6 +54,22 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    def isReleaseBuild = taskGraph.allTasks.any { task ->
+        task.path.startsWith(':app:') && task.name.toLowerCase().contains('release') &&
+            (task.name.startsWith('assemble') || task.name.startsWith('bundle') || task.name.startsWith('package') || task.name.startsWith('sign'))
+    }
+    if (isReleaseBuild) {
+        def releaseConfig = android.signingConfigs.release
+        if (!releaseConfig.storeFile || !releaseConfig.storePassword || !releaseConfig.keyAlias || !releaseConfig.keyPassword) {
+            throw new GradleException(
+                "Missing release signing credentials. Set KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, and KEY_PASSWORD " +
+                "environment variables, or create android/key.properties (ignored by git) with storeFile, storePassword, keyAlias, and keyPassword."
+            )
         }
     }
 }

@@ -54,13 +54,7 @@ class BillingServiceImpl {
 
   async querySubscriptions(): Promise<SubscriptionProduct[]> {
     if (!this.isNative) {
-      return MONETIZATION_CONFIG.FALLBACK_PLANS.map(p => ({
-        productId: p.productId,
-        productType: p.productType,
-        title: p.title,
-        formattedPrice: p.formattedPrice,
-        billingPeriod: p.productType === 'subs' ? 'P1M' : undefined,
-      }));
+      return [];
     }
 
     const combined: SubscriptionProduct[] = [];
@@ -91,16 +85,7 @@ class BillingServiceImpl {
       console.warn('[BillingService] queryInAppProducts error:', err);
     }
 
-    if (combined.length > 0) {
-      return combined;
-    }
-
-    return MONETIZATION_CONFIG.FALLBACK_PLANS.map(p => ({
-      productId: p.productId,
-      productType: p.productType,
-      title: p.title,
-      formattedPrice: p.formattedPrice,
-    }));
+    return combined;
   }
 
   async purchaseSubscription(

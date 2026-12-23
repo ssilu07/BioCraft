@@ -3,7 +3,7 @@
  * React Context for English (en), Arabic (ar, RTL), and Hindi (hi) localization.
  */
 
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   LanguageCode,
   TranslationBundle,
@@ -39,6 +39,13 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const t = TRANSLATIONS[language];
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.dir = t.dir;
+      document.documentElement.lang = language;
+    }
+  }, [language, t.dir]);
 
   return (
     <LanguageContext.Provider value={{ language, setLanguage, t, dir: t.dir }}>

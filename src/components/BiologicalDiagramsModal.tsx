@@ -8,6 +8,7 @@
 
 import React, { useState } from 'react';
 import { X, BookOpen, Layers, Activity, Dna, Shield, Sparkles } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface BiologicalDiagramsModalProps {
   isOpen: boolean;
@@ -21,14 +22,23 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
   theme
 }) => {
   const [activeTab, setActiveTab] = useState<'cell' | 'respiration' | 'genetics' | 'pathogens' | 'osmosis'>('cell');
+  const { t, dir } = useLanguage();
   const isDark = theme === 'dark';
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="atlas-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md"
+    >
       <div
-        className={`relative w-full max-w-3xl max-h-[90vh] overflow-hidden rounded-3xl border p-4 sm:p-6 flex flex-col gap-3.5 shadow-2xl transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-3xl overflow-y-auto rounded-3xl border p-4 sm:p-6 flex flex-col gap-3.5 shadow-2xl transition-all ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/30 text-slate-100 shadow-[0_0_50px_rgba(6,182,212,0.25)]'
             : 'bg-white/95 border-slate-300 text-slate-900 shadow-xl'
@@ -37,7 +47,8 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
         {/* Close Button */}
         <button
           onClick={onClose}
-          className={`absolute top-4 right-4 p-1.5 rounded-xl border transition-all ${
+          aria-label={t.atlas.closeLabel}
+          className={`absolute top-4 end-4 p-1.5 rounded-xl border transition-all ${
             isDark
               ? 'bg-slate-900/60 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
               : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-600 hover:text-slate-900'
@@ -52,11 +63,11 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             <BookOpen size={20} />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-extrabold tracking-tight font-sans">
-              Cellular Biology & Genetics Atlas
+            <h2 id="atlas-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight font-sans">
+              {t.atlas.title}
             </h2>
             <p className="text-[11px] text-slate-400 font-mono">
-              Scientific Anatomical Diagrams & Biochemical Reaction Pathways
+              {t.atlas.subtitle}
             </p>
           </div>
         </div>
@@ -74,7 +85,7 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             }`}
           >
             <Layers size={13} />
-            <span>1. Eukaryotic Cell</span>
+            <span>{t.atlas.tabs.cell}</span>
           </button>
 
           <button
@@ -86,7 +97,7 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             }`}
           >
             <Activity size={13} />
-            <span>2. Respiration & ATP</span>
+            <span>{t.atlas.tabs.respiration}</span>
           </button>
 
           <button
@@ -98,7 +109,7 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             }`}
           >
             <Dna size={13} />
-            <span>3. Central Dogma</span>
+            <span>{t.atlas.tabs.genetics}</span>
           </button>
 
           <button
@@ -110,7 +121,7 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             }`}
           >
             <Shield size={13} />
-            <span>4. Viral Anatomy</span>
+            <span>{t.atlas.tabs.pathogens}</span>
           </button>
 
           <button
@@ -122,7 +133,7 @@ export const BiologicalDiagramsModal: React.FC<BiologicalDiagramsModalProps> = (
             }`}
           >
             <Sparkles size={13} />
-            <span>5. Osmotic Tonicity</span>
+            <span>{t.atlas.tabs.osmosis}</span>
           </button>
         </div>
 

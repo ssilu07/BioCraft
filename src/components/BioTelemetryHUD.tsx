@@ -14,7 +14,6 @@ import { audioSynth } from '../engine/OrganicAudioSynth';
 import {
   Zap,
   AlertTriangle,
-  ShieldCheck,
   Droplet,
   Sparkles,
   ChevronRight,
@@ -47,7 +46,7 @@ interface BioTelemetryHUDProps {
   isMobile?: boolean;
 }
 
-export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
+export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = React.memo(({
   metabolicState,
   immuneState,
   geneticsInfo,
@@ -60,9 +59,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
   onToggleCollapse,
   isMobile = false
 }) => {
-  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(() => {
-    return typeof window !== 'undefined' ? window.innerWidth < 768 : false;
-  });
+  const [internalCollapsed, setInternalCollapsed] = useState<boolean>(true);
   const isDark = theme === 'dark';
   const { t, dir } = useLanguage();
 
@@ -112,7 +109,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
         />
       )}
 
-      <aside dir={dir} className="absolute top-[102px] md:top-20 right-3 z-30 transition-all duration-300 ease-in-out">
+      <aside dir={dir} className="fixed top-[116px] sm:top-[118px] end-2.5 sm:end-3 z-30 transition-all duration-300 ease-in-out">
         {/* Collapsed Compact Pill */}
         {isCollapsed ? (
           <button
@@ -120,36 +117,34 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
               handleToggle(false);
               audioSynth.playNucleotideClick('A');
             }}
+            aria-label={t.hud.stats}
             title="Open Bio-Telemetry HUD"
-            className={`flex items-center gap-2 px-3 py-2 rounded-2xl border shadow-xl backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
-              isDark
-                ? 'bg-slate-900/90 border-cyan-500/40 text-slate-100'
-                : 'bg-white/95 border-cyan-600/40 text-slate-900 shadow-slate-200'
+            className={`flex items-center gap-1.5 px-3 h-10 rounded-2xl border shadow-xl backdrop-blur-md transition-all hover:scale-105 active:scale-95 ${
+              isBurst || isApoptotic
+                ? 'bg-rose-950/90 border-rose-500/70 text-rose-200 animate-status-soft eco-surface-dark'
+                : isDark
+                ? 'bg-slate-950/88 border-cyan-500/35 text-slate-100 eco-surface-dark'
+                : 'bg-white/95 border-cyan-600/35 text-slate-900 shadow-slate-200 eco-surface-light'
             }`}
           >
-            <ChevronLeft size={14} className="text-cyan-400" />
-            <Activity size={16} className="text-cyan-400 animate-pulse" />
-            <div className="flex items-center gap-2 text-xs font-mono font-bold">
-              <span className={isDark ? 'text-amber-400' : 'text-amber-700'}>
-                {metabolicState.atp.toFixed(0)} ATP
-              </span>
-              <span className="text-slate-400">|</span>
-              <span className={phColor}>pH {ph.toFixed(2)}</span>
-            </div>
+            <ChevronLeft size={13} className={`text-cyan-400 ${dir === 'rtl' ? 'rotate-180' : ''}`} />
+            <Activity size={15} className={isBurst || isApoptotic ? 'text-rose-400' : 'text-cyan-400'} />
+            <span className="text-xs font-mono font-bold uppercase">{t.hud.stats}</span>
           </button>
         ) : (
           /* Full Telemetry Drawer */
           <div
-            className={`max-w-[calc(100vw-24px)] w-72 sm:w-80 max-h-[calc(100dvh-230px)] md:max-h-[calc(100vh-260px)] overflow-y-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-3 text-xs transition-all ${
+            style={{ maxHeight: 'calc(100dvh - 196px - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
+            className={`max-w-[calc(100vw-24px)] w-72 sm:w-80 overflow-y-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-3 text-xs transition-all ${
               isDark
-                ? 'bg-slate-950/90 border-cyan-500/40 text-slate-100'
-                : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-300'
+                ? 'bg-slate-950/92 border-cyan-500/40 text-slate-100 eco-surface-dark'
+                : 'bg-white/96 border-slate-300 text-slate-900 shadow-slate-300 eco-surface-light'
             }`}
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-1.5 border-b border-cyan-500/20">
               <div className="flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-status-soft" />
                 <span className={isDark ? 'text-cyan-400' : 'text-cyan-700'}>{t.telemetry.title}</span>
               </div>
               <button
@@ -161,8 +156,9 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
                   isDark ? 'hover:bg-slate-800 text-slate-400' : 'hover:bg-slate-200 text-slate-600'
                 }`}
                 title="Collapse Telemetry Drawer"
+                aria-label="Collapse Telemetry Drawer"
               >
-                <ChevronRight size={14} />
+                <ChevronRight size={14} className={dir === 'rtl' ? 'rotate-180' : ''} />
               </button>
             </div>
 
@@ -178,7 +174,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
 
           {isApoptotic && !isBurst && (
             <div className="p-2 rounded-xl bg-purple-950/80 border border-amber-400/60 flex items-center gap-2 text-amber-200">
-              <AlertTriangle size={16} className="text-amber-400 shrink-0 animate-pulse" />
+              <AlertTriangle size={16} className="text-amber-400 shrink-0 animate-status-soft" />
               <div className="text-[10px] font-bold">
                 PROGRAMMED APOPTOSIS (CASPASE CASCADE)
               </div>
@@ -286,7 +282,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
                 isDark ? 'text-amber-300' : 'text-amber-900'
               }`}>
                 <Atp3DIcon size={16} />
-                <span>ATP Energy Battery</span>
+                <span>ATP ({t.hud.metricSublabels.atp})</span>
               </div>
               <span className={`font-mono text-xs font-black ${
                 isDark ? 'text-amber-400' : 'text-amber-800'
@@ -303,8 +299,8 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
             </div>
 
             <div className="flex justify-between text-[9.5px] font-mono text-slate-400">
-              <span>F0/F1 Turbine: <strong className={isDark ? 'text-yellow-400' : 'text-yellow-700'}>{metabolicState.atpSynthaseRpm} RPM</strong></span>
-              <span>ΔΨ: <strong className={isDark ? 'text-cyan-400' : 'text-cyan-700'}>{metabolicState.protonGradient.toFixed(0)}%</strong></span>
+              <span>F0/F1: <strong className={isDark ? 'text-yellow-400' : 'text-yellow-700'}>{metabolicState.atpSynthaseRpm} RPM</strong></span>
+              <span>ΔΨ ({t.hud.metricSublabels.deltaPsi}): <strong className={isDark ? 'text-cyan-400' : 'text-cyan-700'}>{metabolicState.protonGradient.toFixed(0)}%</strong></span>
             </div>
           </div>
 
@@ -316,7 +312,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
             }`}>
               <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-400">
                 <Droplet size={12} className="text-cyan-500" />
-                <span>Osmotic</span>
+                <span>{t.hud.metricSublabels.osmotic}</span>
               </div>
               <div className={`font-mono text-xs font-bold mt-0.5 ${
                 isDark ? 'text-cyan-300' : 'text-cyan-900'
@@ -334,7 +330,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
             }`}>
               <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-400">
                 <Zap size={12} className="text-emerald-500" />
-                <span>Intracellular</span>
+                <span>pH ({t.hud.metricSublabels.ph})</span>
               </div>
               <div className={`font-mono text-xs font-bold mt-0.5 ${
                 isDark ? 'text-white' : 'text-slate-900'
@@ -364,7 +360,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
             <div className={`p-2 rounded-xl border ${
               isDark ? 'bg-slate-900/50 border-slate-800' : 'bg-slate-50 border-slate-200'
             }`}>
-              <span className="text-slate-400 block">Oxygen (O2)</span>
+              <span className="text-slate-400 block">O₂ ({t.hud.metricSublabels.oxygen})</span>
               <span className={`font-mono font-bold ${isDark ? 'text-sky-300' : 'text-sky-800'}`}>
                 {metabolicState.oxygen.toFixed(0)}%
               </span>
@@ -420,4 +416,6 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = ({
       </aside>
     </>
   );
-};
+});
+
+BioTelemetryHUD.displayName = 'BioTelemetryHUD';

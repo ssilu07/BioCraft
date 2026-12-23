@@ -13,6 +13,7 @@ import { X, Dna, Flame, Droplets, Eye, RotateCcw, Sparkles } from 'lucide-react'
 import { AminoAcidInfo, GeneticsEngine, PRESET_GENES } from '../engine/GeneticsTranslator';
 import { ProteinFoldCanvas } from './ProteinFoldCanvas';
 import { audioSynth } from '../engine/OrganicAudioSynth';
+import { useLanguage } from '../context/LanguageContext';
 
 interface ProteinFoldModalProps {
   isOpen: boolean;
@@ -41,6 +42,7 @@ export const ProteinFoldModal: React.FC<ProteinFoldModalProps> = ({
   const [useLiveEnv, setUseLiveEnv] = useState<boolean>(true);
   const [testTemp, setTestTemp] = useState<number>(37);
   const [testPh, setTestPh] = useState<number>(7.35);
+  const { t, dir } = useLanguage();
 
   if (!isOpen) return null;
 
@@ -77,9 +79,17 @@ export const ProteinFoldModal: React.FC<ProteinFoldModalProps> = ({
       : '#f43f5e';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="protein-fold-modal-title"
+      dir={dir}
+      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm"
+    >
       <div
-        className={`relative w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
+        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        className={`relative w-full max-w-4xl overflow-y-auto rounded-3xl border shadow-2xl p-4 sm:p-6 transition-all ${
           isDark
             ? 'bg-slate-950/95 border-cyan-500/35 text-slate-100'
             : 'bg-white border-slate-300 text-slate-900'
@@ -92,17 +102,18 @@ export const ProteinFoldModal: React.FC<ProteinFoldModalProps> = ({
               <Dna size={20} className="text-cyan-400" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                3D Protein Folding &amp; Misfolding Studio
+              <h2 id="protein-fold-modal-title" className="text-base sm:text-lg font-extrabold tracking-tight">
+                {t.proteinFold.title}
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-                Active Polypeptide: <span className="font-bold text-cyan-400">{activeGene.symbol}</span> ({polypeptide.length} residues)
+                {t.proteinFold.activePolypeptide} <span className="font-bold text-cyan-400">{activeGene.symbol}</span> ({polypeptide.length} {t.proteinFold.residues})
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={t.proteinFold.closeLabel}
             className={`p-2 rounded-xl border transition-all ${
               isDark
                 ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-300'
@@ -148,14 +159,14 @@ export const ProteinFoldModal: React.FC<ProteinFoldModalProps> = ({
                 }`}
               >
                 <Eye size={13} />
-                <span>Wildtype Ghost: {showWildtypeOverlay ? 'ON' : 'OFF'}</span>
+                <span>{t.proteinFold.wildtypeGhost} {showWildtypeOverlay ? 'ON' : 'OFF'}</span>
               </button>
 
               <div className="absolute bottom-2.5 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono pointer-events-none">
                 <div className="flex items-center gap-2 px-2 py-1 rounded-lg bg-black/50 text-slate-200 backdrop-blur-sm">
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> Hydrophobic</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-cyan-500" /> Polar</span>
-                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> Charged</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-500" /> {t.proteinFold.hydrophobic}</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-cyan-500" /> {t.proteinFold.polar}</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" /> {t.proteinFold.charged}</span>
                 </div>
                 <span className="px-2 py-1 rounded-lg bg-black/50 text-slate-300 backdrop-blur-sm">
                   Drag to rotate 3D ribbon

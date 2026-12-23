@@ -94,6 +94,10 @@ export class Bio3DRenderer {
   public ribosomeGroup: THREE.Group | null = null;
   public peptideChainGroup: THREE.Group | null = null;
   private mrnaFilamentMesh: THREE.Line | null = null;
+  private dnaRungMeshes: Array<[THREE.Mesh, THREE.Mesh]> = [];
+  private activeFlashRungIndex: number = -1;
+  private mitoCoreMat: THREE.MeshStandardMaterial | null = null;
+  private lastWasNanoscale: boolean = false;
 
   // Lights & Atmosphere
   private ambientLight: THREE.AmbientLight | null = null;
@@ -106,6 +110,10 @@ export class Bio3DRenderer {
   public qualityMode: GraphicsQualityMode = 'high';
   private materialSnapshots: Map<THREE.Material, MaterialSnapshot> = new Map();
   private cleanupListeners: (() => void) | null = null;
+  private isContextLost: boolean = false;
+  private contextLostHandler: ((event: Event) => void) | null = null;
+  private contextRestoredHandler: (() => void) | null = null;
+  private onContextLostCallback: ((lost: boolean) => void) | null = null;
 
   // 3D Cross-Section Slicer
   private sliceEnabled: boolean = false;
@@ -131,9 +139,14 @@ export class Bio3DRenderer {
   private targetRotY: number = 0.35;
   private rotX: number = 0.22;
   private rotY: number = 0.35;
+  private autoOrbit: boolean = false;
 
   // Projected Callout Cache
   public projectedCallouts: OrganelleScreenPos[] = [];
+  private tempProjVec: THREE.Vector3 = new THREE.Vector3();
+  private membraneDeformAccum: number = 0;
+  private membraneWasDeformed: boolean = false;
+  private showCalloutsProjection: boolean = true;
 
   constructor(container: HTMLElement, qualityMode: GraphicsQualityMode = 'high') {
     this.container = container;
@@ -153,10 +166,11 @@ export class Bio3DRenderer {
     });
     this.renderer.localClippingEnabled = true;
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityMode === 'eco' ? 1.5 : 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityMode === 'eco' ? 1.0 : 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
 
+    this.renderer.domElement.style.display = 'block';
     container.appendChild(this.renderer.domElement);
     this.clock = new THREE.Clock();
 
@@ -177,24 +191,96 @@ export class Bio3DRenderer {
     this.buildMacro3D();
     this.buildNanoscale3D();
     this.setupInteractionListeners();
+    this.setupWebGLContextHandlers();
     this.setTheme('dark');
+  }
+
+  public setContextLossHandler(callback: ((lost: boolean) => void) | null): void {
+    this.onContextLostCallback = callback;
+  }
+
+  private setupWebGLContextHandlers(): void {
+    const canvas = this.renderer.domElement;
+    this.contextLostHandler = (event: Event) => {
+      event.preventDefault();
+      this.isContextLost = true;
+      this.onContextLostCallback?.(true);
+    };
+    this.contextRestoredHandler = () => {
+      this.isContextLost = false;
+      this.renderer.localClippingEnabled = true;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.25;
+      this.setQualityMode(this.qualityMode);
+      this.setTheme(this.currentTheme);
+      this.setOpticalFilter(this.opticalFilter);
+      this.setSliceState(this.sliceEnabled, this.sliceAxis, this.sliceOffset);
+      this.onContextLostCallback?.(false);
+    };
+    canvas.addEventListener('webglcontextlost', this.contextLostHandler, false);
+    canvas.addEventListener('webglcontextrestored', this.contextRestoredHandler, false);
   }
 
   public setQualityMode(mode: GraphicsQualityMode): void {
     this.qualityMode = mode;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, mode === 'eco' ? 1.5 : 2));
+    const nextPixelRatio = Math.min(window.devicePixelRatio, mode === 'eco' ? 1.0 : 2);
+    if (Math.abs(this.renderer.getPixelRatio() - nextPixelRatio) > 0.01) {
+      this.renderer.setPixelRatio(nextPixelRatio);
+    }
     this.setTheme(this.currentTheme);
   }
 
+  public setAutoOrbit(enabled: boolean): void {
+    this.autoOrbit = enabled;
+  }
+
+  public setCalloutsEnabled(enabled: boolean): void {
+    this.showCalloutsProjection = enabled;
+    if (!enabled) {
+      this.projectedCallouts = [];
+    }
+  }
+
   private applyQualityToMembrane(): void {
+    const isEco = this.qualityMode === 'eco';
+
+    // Disable Three.js transmission pass on ALL MeshPhysicalMaterials in Eco mode.
+    // Even ONE visible mesh with transmission > 0 forces a full-scene extra render
+    // pass + mipmap generation every frame (~200-300MB GPU memory & severe jank on Android WebView).
+    this.scene.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh) || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!(mat instanceof THREE.MeshPhysicalMaterial)) continue;
+        if (mat === this.membraneMaterial) continue;
+        this.captureMaterialSnapshot(mat);
+        const snap = this.materialSnapshots.get(mat);
+        const desiredTransmission = isEco ? 0 : (snap?.transmission ?? mat.transmission);
+        const needsRecompile = (mat.transmission > 0) !== (desiredTransmission > 0);
+        mat.transmission = desiredTransmission;
+        if (isEco) {
+          mat.transparent = true;
+          mat.opacity = Math.min(mat.opacity, snap?.opacity ?? 0.92);
+        } else if (snap) {
+          mat.opacity = snap.opacity;
+        }
+        if (needsRecompile) {
+          mat.needsUpdate = true;
+        }
+      }
+    });
+
     if (!this.membraneMaterial) return;
-    if (this.qualityMode === 'eco') {
-      // Disable expensive WebGL transmission render pass on budget/mobile GPUs
-      this.membraneMaterial.transmission = 0;
-      this.membraneMaterial.transparent = true;
-      this.membraneMaterial.opacity = 0.28;
-      this.membraneMaterial.needsUpdate = true;
-    } else {
+    const targetTransmission = isEco ? 0 : this.membraneMaterial.transmission;
+    const targetTransparent = true;
+    const targetOpacity = isEco ? Math.min(this.membraneMaterial.opacity, 0.3) : this.membraneMaterial.opacity;
+    const needsShaderRecompile =
+      (this.membraneMaterial.transmission > 0) !== (targetTransmission > 0) ||
+      this.membraneMaterial.transparent !== targetTransparent;
+    this.membraneMaterial.transmission = targetTransmission;
+    this.membraneMaterial.transparent = targetTransparent;
+    this.membraneMaterial.opacity = targetOpacity;
+    if (needsShaderRecompile) {
       this.membraneMaterial.needsUpdate = true;
     }
   }
@@ -229,7 +315,7 @@ export class Bio3DRenderer {
         this.membraneMaterial.emissive.setHex(0x042f2e);
         this.membraneMaterial.emissiveIntensity = 0.25;
         this.membraneMaterial.opacity = 0.35; // Translucent crystal shell!
-        this.membraneMaterial.transmission = 0.92;
+        this.membraneMaterial.transmission = this.qualityMode === 'eco' ? 0 : 0.92;
         this.membraneMaterial.roughness = 0.12;
         this.membraneMaterial.metalness = 0.05;
       }
@@ -254,7 +340,7 @@ export class Bio3DRenderer {
         this.membraneMaterial.emissive.setHex(0x0369a1);
         this.membraneMaterial.emissiveIntensity = 0.15;
         this.membraneMaterial.opacity = 0.32;
-        this.membraneMaterial.transmission = 0.94;
+        this.membraneMaterial.transmission = this.qualityMode === 'eco' ? 0 : 0.94;
         this.membraneMaterial.roughness = 0.15;
         this.membraneMaterial.metalness = 0.05;
       }
@@ -565,10 +651,10 @@ export class Bio3DRenderer {
       emissiveIntensity: 0.25,
       metalness: 0.05,
       roughness: 0.12,
-      transmission: 0.92,
+      transmission: this.qualityMode === 'eco' ? 0 : 0.92,
       thickness: 8.0,
       transparent: true,
-      opacity: 0.35, // Clear view to the inside!
+      opacity: this.qualityMode === 'eco' ? 0.28 : 0.35, // Clear view to the inside!
       depthWrite: false,
       side: THREE.DoubleSide,
       clippingPlanes: [this.clipPlane],
@@ -598,7 +684,7 @@ export class Bio3DRenderer {
       emissive: 0x312e81,
       emissiveIntensity: 0.7,
       roughness: 0.35,
-      transmission: 0.55,
+      transmission: this.qualityMode === 'eco' ? 0 : 0.55,
       transparent: true,
       opacity: 0.9
     });
@@ -704,13 +790,27 @@ export class Bio3DRenderer {
       emissive: 0x92400e,
       emissiveIntensity: 0.6,
       roughness: 0.3,
-      transmission: 0.65,
+      transmission: this.qualityMode === 'eco' ? 0 : 0.65,
       transparent: true,
       opacity: 0.92
     });
     const mitoBody1 = new THREE.Mesh(mitoGeo1, mitoMat1);
     mitoBody1.rotation.z = Math.PI / 3.5;
     this.mitochondria1.add(mitoBody1);
+
+    // Subtle inner cristae/energy core highlight synced to live ATP
+    const coreGeo = new THREE.CapsuleGeometry(10, 32, 8, 12);
+    this.mitoCoreMat = new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.25
+    });
+    const mitoCore1 = new THREE.Mesh(coreGeo, this.mitoCoreMat);
+    mitoCore1.rotation.z = Math.PI / 3.5;
+    this.mitochondria1.add(mitoCore1);
 
     // Spinning ATP Synthase Rotor
     this.atpSynthaseRotor1 = new THREE.Group();
@@ -740,11 +840,16 @@ export class Bio3DRenderer {
     this.mitochondria2.position.set(-25, -60, 20);
     this.cellularGroup.add(this.mitochondria2);
 
-    // 6. Rough Endoplasmic Reticulum (Arching gently above nucleus at x = -10, y = 48, z = 8)
+    // 6. Rough Endoplasmic Reticulum (Arching gently above nucleus with crisp cyan/violet contrast)
     this.erGroup = new THREE.Group();
     for (let r = 0; r < 3; r++) {
-      const sheetGeo = new THREE.TorusGeometry(32 + r * 7, 2.5, 8, 24, Math.PI * 0.7);
-      const sheetMat = new THREE.MeshStandardMaterial({ color: 0x8b5cf6, emissive: 0x5b21b6, roughness: 0.45 });
+      const sheetGeo = new THREE.TorusGeometry(32 + r * 7, 2.7, 8, 24, Math.PI * 0.7);
+      const sheetMat = new THREE.MeshStandardMaterial({
+        color: r % 2 === 0 ? 0x6366f1 : 0x22d3ee,
+        emissive: r % 2 === 0 ? 0x4338ca : 0x0e7490,
+        emissiveIntensity: 0.55,
+        roughness: 0.35
+      });
       const sheet = new THREE.Mesh(sheetGeo, sheetMat);
       sheet.rotation.y = Math.PI / 4 + r * 0.15;
       sheet.position.set(0, -6 + r * 5, 0);
@@ -781,7 +886,7 @@ export class Bio3DRenderer {
         emissive: 0x991b1b,
         emissiveIntensity: 0.75,
         roughness: 0.2,
-        transmission: 0.65,
+        transmission: this.qualityMode === 'eco' ? 0 : 0.65,
         transparent: true
       });
       const lyso = new THREE.Mesh(lysoGeo, lysoMat);
@@ -884,6 +989,7 @@ export class Bio3DRenderer {
       ['T', 'A'], ['C', 'G'], ['A', 'T'], ['G', 'C']
     ];
 
+    this.dnaRungMeshes = [];
     for (let i = 0; i < helixPairs.length; i++) {
       const y = (i - helixPairs.length / 2) * 14;
       const angle = i * 0.55;
@@ -908,18 +1014,19 @@ export class Bio3DRenderer {
       const base2Type = helixPairs[i][1];
 
       const rung1Geo = new THREE.CylinderGeometry(1.4, 1.4, radius, 8);
-      const rung1Mat = new THREE.MeshStandardMaterial({ color: baseColors[base1Type], emissive: baseColors[base1Type], emissiveIntensity: 0.35 });
+      const rung1Mat = new THREE.MeshStandardMaterial({ color: baseColors[base1Type], emissive: baseColors[base1Type], emissiveIntensity: 0.42 });
       const rung1 = new THREE.Mesh(rung1Geo, rung1Mat);
       rung1.position.set(p1X * 0.5, y, p1Z * 0.5);
       rung1.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(p1X, 0, p1Z).normalize());
       this.dnaHelixGroup.add(rung1);
 
       const rung2Geo = new THREE.CylinderGeometry(1.4, 1.4, radius, 8);
-      const rung2Mat = new THREE.MeshStandardMaterial({ color: baseColors[base2Type], emissive: baseColors[base2Type], emissiveIntensity: 0.35 });
+      const rung2Mat = new THREE.MeshStandardMaterial({ color: baseColors[base2Type], emissive: baseColors[base2Type], emissiveIntensity: 0.42 });
       const rung2 = new THREE.Mesh(rung2Geo, rung2Mat);
       rung2.position.set(p2X * 0.5, y, p2Z * 0.5);
       rung2.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(p2X, 0, p2Z).normalize());
       this.dnaHelixGroup.add(rung2);
+      this.dnaRungMeshes.push([rung1, rung2]);
     }
 
     this.dnaHelixGroup.position.set(-28, 0, 0);
@@ -1043,7 +1150,7 @@ export class Bio3DRenderer {
       color: 0x10b981,
       emissive: 0x064e3b,
       roughness: 0.45,
-      transmission: 0.5,
+      transmission: this.qualityMode === 'eco' ? 0 : 0.5,
       transparent: true,
       opacity: 0.9
     });
@@ -1054,27 +1161,63 @@ export class Bio3DRenderer {
 
   private setupInteractionListeners(): void {
     const dom = this.renderer.domElement;
+    dom.style.touchAction = 'none';
+
+    let activePointerId: number | null = null;
+    let lastPinchDist: number | null = null;
 
     const onPointerDown = (e: PointerEvent) => {
+      if (activePointerId !== null) return;
+      activePointerId = e.pointerId;
       this.isPointerDown = true;
       this.pointerPrevX = e.clientX;
       this.pointerPrevY = e.clientY;
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!this.isPointerDown) return;
+      if (!this.isPointerDown || (activePointerId !== null && e.pointerId !== activePointerId)) return;
       const dx = e.clientX - this.pointerPrevX;
       const dy = e.clientY - this.pointerPrevY;
 
-      this.targetRotY += dx * 0.005;
-      this.targetRotX += dy * 0.005;
+      const sensitivity = e.pointerType === 'touch' ? 0.0085 : 0.006;
+      this.targetRotY -= dx * sensitivity;
+      this.targetRotX = Math.max(-1.25, Math.min(1.25, this.targetRotX + dy * sensitivity));
 
       this.pointerPrevX = e.clientX;
       this.pointerPrevY = e.clientY;
     };
 
-    const onPointerUp = () => {
+    const onPointerUp = (e: PointerEvent) => {
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      activePointerId = null;
       this.isPointerDown = false;
+    };
+
+    // Two-finger pinch-to-zoom for mobile touchscreens
+    const onTouchMove = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (lastPinchDist !== null) {
+          const delta = dist - lastPinchDist;
+          if (delta > 32) {
+            if (this.targetZoom <= 10) this.targetZoom = 100;
+            else if (this.targetZoom <= 100) this.targetZoom = 1000;
+            lastPinchDist = dist;
+          } else if (delta < -32) {
+            if (this.targetZoom >= 1000) this.targetZoom = 100;
+            else if (this.targetZoom >= 100) this.targetZoom = 10;
+            lastPinchDist = dist;
+          }
+        } else {
+          lastPinchDist = dist;
+        }
+      }
+    };
+
+    const onTouchEnd = () => {
+      lastPinchDist = null;
     };
 
     const onWheel = (e: WheelEvent) => {
@@ -1091,18 +1234,40 @@ export class Bio3DRenderer {
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('touchmove', onTouchMove, { passive: true });
+    dom.addEventListener('touchend', onTouchEnd, { passive: true });
     dom.addEventListener('wheel', onWheel, { passive: false });
 
     this.cleanupListeners = () => {
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('touchmove', onTouchMove);
+      dom.removeEventListener('touchend', onTouchEnd);
       dom.removeEventListener('wheel', onWheel);
     };
   }
 
-  public triggerCleavageFlash(): void {
-    this.cleavageFlashTimer = 1.2;
+  public triggerCleavageFlash(codonIndex: number = -1): void {
+    this.cleavageFlashTimer = 1.25;
+    if (codonIndex >= 0 && this.dnaRungMeshes.length > 0) {
+      this.activeFlashRungIndex = codonIndex % this.dnaRungMeshes.length;
+    } else {
+      this.activeFlashRungIndex = -1;
+    }
+  }
+
+  public resetCamera(isNanoscale: boolean = false): void {
+    if (isNanoscale) {
+      this.targetRotX = 0.08;
+      this.targetRotY = 0.15;
+    } else {
+      this.targetRotX = 0.22;
+      this.targetRotY = 0.35;
+    }
+    this.targetLookAt.set(0, 0, 0);
   }
 
   public setZoom(zoom: number): void {
@@ -1123,7 +1288,7 @@ export class Bio3DRenderer {
    * Projects a 3D world position into 2D screen space (width, height)
    */
   public projectToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
-    const v = new THREE.Vector3(x, y, z);
+    const v = this.tempProjVec.set(x, y, z);
     v.project(this.camera);
 
     const w = this.renderer.domElement.clientWidth;
@@ -1147,12 +1312,22 @@ export class Bio3DRenderer {
     geneticsInfo: { gfpActive: boolean; flagellinActive: boolean; isSickleCell: boolean; isThermostable: boolean },
     activeMode: string
   ): void {
+    if (this.isContextLost) {
+      return;
+    }
+
     const time = this.clock.getElapsedTime();
 
     // Exponential damped interpolation (frame-rate independent smooth fly-through)
     const rotAlpha = 1 - Math.exp(-12 * dt);
     const zoomAlpha = 1 - Math.exp(-5.5 * dt);
     const camAlpha = 1 - Math.exp(-5.0 * dt);
+
+    // Subtle slow camera drift when on the Lab Hub home screen
+    if (this.autoOrbit && !this.isPointerDown) {
+      this.targetRotY += dt * 0.14;
+      this.targetRotX = 0.18 + Math.sin(time * 0.25) * 0.06;
+    }
 
     this.rotX += (this.targetRotX - this.rotX) * rotAlpha;
     this.rotY += (this.targetRotY - this.rotY) * rotAlpha;
@@ -1163,30 +1338,63 @@ export class Bio3DRenderer {
     const isMacro = !isTissue && !isNanoscale && this.currentZoom <= 30;
     const isCellular = !isTissue && !isNanoscale && !isMacro;
 
+    // Reset camera to a crisp front-facing studio angle whenever entering DNA/CRISPR Lab
+    if (isNanoscale && !this.lastWasNanoscale) {
+      this.targetRotX = 0.08;
+      this.targetRotY = 0.15;
+    }
+    this.lastWasNanoscale = isNanoscale;
+
     // Strict visibility gating
     this.tissueGroup.visible = isTissue;
     this.macroGroup.visible = isMacro;
     this.cellularGroup.visible = isCellular || (isMacro && !physicsEngine.isBurst);
     this.nanoscaleGroup.visible = isNanoscale;
 
+    // Responsive aspect-ratio framing so portrait phones see the full DNA helix,
+    // full ribosome, and full 3D cell without horizontal clipping.
+    const aspect = this.camera.aspect || 1;
+    const portraitScale = aspect < 1 ? Math.min(2.15, Math.max(1.15, (1 / aspect) * 0.85)) : 1;
+
     if (isTissue) {
-      this.targetCamDistance = 560;
+      this.targetCamDistance = 560 * (aspect < 1 ? Math.min(1.6, portraitScale * 0.82) : 1);
       this.targetFov = 48;
       this.targetLookAt.set(0, 0, 0);
     } else if (isNanoscale) {
-      this.targetCamDistance = 180; // Perfect framing for DNA & Ribosome
-      this.targetFov = 40;
-      this.targetLookAt.set(0, 0, 0);
+      // Pull back cleanly on portrait screens and shift look target slightly downward
+      // so both the DNA double helix and Ribosome sit clearly above the bottom codon ribbon.
+      this.targetCamDistance = aspect < 1 ? 215 * portraitScale : 205;
+      this.targetFov = 42;
+      this.targetLookAt.set(0, aspect < 1 ? -18 : -4, 0);
+      if (this.dnaHelixGroup && this.ribosomeGroup) {
+        if (aspect < 1) {
+          this.dnaHelixGroup.position.set(-34, 18, 0);
+          this.ribosomeGroup.position.set(34, 14, 0);
+        } else {
+          this.dnaHelixGroup.position.set(-30, 0, 0);
+          this.ribosomeGroup.position.set(30, -3, 0);
+        }
+      }
+      if (this.mrnaFilamentMesh) {
+        const dnaPos = this.dnaHelixGroup?.position ?? new THREE.Vector3(-30, 0, 0);
+        const riboPos = this.ribosomeGroup?.position ?? new THREE.Vector3(30, -3, 0);
+        const posAttr = this.mrnaFilamentMesh.geometry.attributes.position;
+        posAttr.setXYZ(0, dnaPos.x + 16, dnaPos.y + 4, 0);
+        posAttr.setXYZ(1, (dnaPos.x + riboPos.x) * 0.5 - 6, dnaPos.y + 10, 6);
+        posAttr.setXYZ(2, (dnaPos.x + riboPos.x) * 0.5 + 8, riboPos.y + 2, 0);
+        posAttr.setXYZ(3, riboPos.x, riboPos.y, 0);
+        posAttr.needsUpdate = true;
+      }
     } else if (isMacro) {
-      this.targetCamDistance = 1250;
+      this.targetCamDistance = 1250 * (aspect < 1 ? Math.min(1.4, portraitScale * 0.72) : 1);
       this.targetFov = 50;
       this.targetLookAt.set(0, 0, 0);
     } else if (activeMode === 'immune_defense') {
-      this.targetCamDistance = 620;
+      this.targetCamDistance = 620 * (aspect < 1 ? Math.min(1.65, portraitScale * 0.85) : 1);
       this.targetFov = 48;
       this.targetLookAt.set(0, 0, 0);
     } else {
-      this.targetCamDistance = 500;
+      this.targetCamDistance = 500 * (aspect < 1 ? Math.min(1.85, portraitScale * 0.92) : 1);
       this.targetFov = 45;
       this.targetLookAt.set(0, 0, 0);
     }
@@ -1215,17 +1423,35 @@ export class Bio3DRenderer {
         this.cleavageFlashTimer = Math.max(0, this.cleavageFlashTimer - dt);
       }
       if (this.dnaHelixGroup) {
-        this.dnaHelixGroup.rotation.y += dt * (this.cleavageFlashTimer > 0 ? 2.4 : 0.4);
-        const flashPulse = this.cleavageFlashTimer > 0 ? 1 + Math.sin(this.cleavageFlashTimer * 24) * 0.08 : 1;
+        this.dnaHelixGroup.rotation.y += dt * (this.cleavageFlashTimer > 0 ? 1.8 : 0.38);
+        const flashPulse = this.cleavageFlashTimer > 0 ? 1 + Math.sin(this.cleavageFlashTimer * 24) * 0.06 : 1;
         this.dnaHelixGroup.scale.set(flashPulse, flashPulse, flashPulse);
-        this.dnaHelixGroup.traverse((obj) => {
-          if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-            obj.material.emissiveIntensity = this.cleavageFlashTimer > 0 ? 1.8 : 0.35;
+        for (let r = 0; r < this.dnaRungMeshes.length; r++) {
+          const [rung1, rung2] = this.dnaRungMeshes[r];
+          const isTargetRung =
+            this.cleavageFlashTimer > 0 &&
+            (this.activeFlashRungIndex < 0 || r === this.activeFlashRungIndex);
+          const intensity = isTargetRung
+            ? 2.2 + Math.sin(this.cleavageFlashTimer * 30) * 0.8
+            : 0.42;
+          const scaleXZ = isTargetRung ? 1.65 : 1.0;
+          if (rung1.material instanceof THREE.MeshStandardMaterial) {
+            rung1.material.emissiveIntensity = intensity;
           }
-        });
+          if (rung2.material instanceof THREE.MeshStandardMaterial) {
+            rung2.material.emissiveIntensity = intensity;
+          }
+          rung1.scale.set(scaleXZ, 1, scaleXZ);
+          rung2.scale.set(scaleXZ, 1, scaleXZ);
+        }
       }
       if (this.ribosomeGroup) {
         this.ribosomeGroup.rotation.y = Math.sin(time * 0.4) * 0.12;
+      }
+      if (!this.autoOrbit && this.showCalloutsProjection) {
+        this.updateNanoscaleCallouts();
+      } else if (this.projectedCallouts.length > 0) {
+        this.projectedCallouts = [];
       }
     }
 
@@ -1241,38 +1467,69 @@ export class Bio3DRenderer {
 
       // Soft-Body Deformable Membrane (with Mitosis elongation/pinching & Apoptosis blebbing)
       if (this.membraneGeometry && this.originalMembranePositions && this.membraneMesh) {
-        const posAttr = this.membraneGeometry.attributes.position;
-        const count = posAttr.count;
-        const baseScale = physicsEngine.isBurst ? 0.001 : (physicsEngine.currentRadius / physicsEngine.baseRadius) * 0.92;
-
         const isHypertonic = metabolicState.osmoticPressure > 360;
-        const wrinkleAmplitude = isHypertonic ? 8 : 1.8;
-        const elongateX = 1.0 + mitosisT * 0.56;
-        const blebAmp = physicsEngine.isApoptotic ? 14 * Math.sin(physicsEngine.apoptosisProgress * Math.PI) : 0;
+        const needsVertexDeform =
+          isMitotic || physicsEngine.isApoptotic || isHypertonic || physicsEngine.isBurst;
+        const baseScale = physicsEngine.isBurst
+          ? 0.001
+          : (physicsEngine.currentRadius / physicsEngine.baseRadius) * 0.92;
 
-        for (let i = 0; i < count; i++) {
-          const ox = this.originalMembranePositions[i * 3];
-          const oy = this.originalMembranePositions[i * 3 + 1];
-          const oz = this.originalMembranePositions[i * 3 + 2];
-
-          const wave = Math.sin(ox * 0.04 + time * 1.8) * Math.cos(oz * 0.04 + time * 1.4) * wrinkleAmplitude;
-          const bleb = blebAmp > 0
-            ? Math.pow(Math.abs(Math.sin(ox * 0.08 + time * 2.5) * Math.cos(oy * 0.08 - time * 2.1)), 2) * blebAmp
-            : 0;
-
-          const pinch = cytoT > 0
-            ? 1.0 - cytoT * 0.78 * Math.exp(-(ox * ox) / (44 * 44))
-            : 1.0;
-
-          posAttr.setXYZ(
-            i,
-            (ox * elongateX + wave + (ox >= 0 ? bleb : -bleb)) * baseScale,
-            (oy * pinch + wave + (oy >= 0 ? bleb : -bleb)) * baseScale,
-            (oz * pinch + wave + (oz >= 0 ? bleb : -bleb)) * baseScale
+        if (this.qualityMode === 'eco' && !needsVertexDeform) {
+          // On mobile Eco mode, avoid per-frame CPU vertex deformation & computeVertexNormals()
+          // on the 1,813-vertex sphere during normal breathing. Use smooth GPU transform instead.
+          if (this.membraneWasDeformed) {
+            const posAttr = this.membraneGeometry.attributes.position;
+            (posAttr.array as Float32Array).set(this.originalMembranePositions);
+            posAttr.needsUpdate = true;
+            this.membraneGeometry.computeVertexNormals();
+            this.membraneWasDeformed = false;
+          }
+          const breathe = 1 + Math.sin(time * 1.6) * 0.014;
+          this.membraneMesh.scale.set(
+            baseScale * breathe,
+            baseScale / Math.sqrt(breathe),
+            baseScale * breathe
           );
+        } else {
+          this.membraneMesh.scale.set(1, 1, 1);
+          this.membraneDeformAccum += dt;
+          const shouldUpdate =
+            this.qualityMode !== 'eco' || this.membraneDeformAccum >= 0.05 || !this.membraneWasDeformed;
+
+          if (shouldUpdate) {
+            this.membraneDeformAccum = 0;
+            this.membraneWasDeformed = true;
+            const posAttr = this.membraneGeometry.attributes.position;
+            const count = posAttr.count;
+            const wrinkleAmplitude = isHypertonic ? 8 : 1.8;
+            const elongateX = 1.0 + mitosisT * 0.56;
+            const blebAmp = physicsEngine.isApoptotic ? 14 * Math.sin(physicsEngine.apoptosisProgress * Math.PI) : 0;
+
+            for (let i = 0; i < count; i++) {
+              const ox = this.originalMembranePositions[i * 3];
+              const oy = this.originalMembranePositions[i * 3 + 1];
+              const oz = this.originalMembranePositions[i * 3 + 2];
+
+              const wave = Math.sin(ox * 0.04 + time * 1.8) * Math.cos(oz * 0.04 + time * 1.4) * wrinkleAmplitude;
+              const bleb = blebAmp > 0
+                ? Math.pow(Math.abs(Math.sin(ox * 0.08 + time * 2.5) * Math.cos(oy * 0.08 - time * 2.1)), 2) * blebAmp
+                : 0;
+
+              const pinch = cytoT > 0
+                ? 1.0 - cytoT * 0.78 * Math.exp(-(ox * ox) / (44 * 44))
+                : 1.0;
+
+              posAttr.setXYZ(
+                i,
+                (ox * elongateX + wave + (ox >= 0 ? bleb : -bleb)) * baseScale,
+                (oy * pinch + wave + (oy >= 0 ? bleb : -bleb)) * baseScale,
+                (oz * pinch + wave + (oz >= 0 ? bleb : -bleb)) * baseScale
+              );
+            }
+            posAttr.needsUpdate = true;
+            this.membraneGeometry.computeVertexNormals();
+          }
         }
-        posAttr.needsUpdate = true;
-        this.membraneGeometry.computeVertexNormals();
       }
 
       // Cleavage Furrow Ring during Mitosis / Cytokinesis
@@ -1337,8 +1594,23 @@ export class Bio3DRenderer {
         }
       }
 
-      // Subtle Organelle Drift
+      // Subtle Organelle Drift & Vesicle Budding from Golgi toward Membrane
       if (this.golgiGroup) this.golgiGroup.rotation.y = Math.PI / 5 + Math.sin(time * 0.4) * 0.05;
+      if (this.vesicles.length > 0) {
+        for (let v = 0; v < this.vesicles.length; v++) {
+          const cycle = ((time * 0.22 + v * 0.17) % 1);
+          const x = -72 - cycle * 66;
+          const y = 8 + Math.sin(cycle * Math.PI * 2 + v) * 14;
+          const z = -14 + Math.cos(v * 1.4) * 12;
+          this.vesicles[v].position.set(x, y, z);
+          const vesScale = 0.65 + (1 - Math.abs(cycle - 0.5) * 1.8) * 0.45;
+          this.vesicles[v].scale.set(vesScale, vesScale, vesScale);
+        }
+      }
+      if (this.mitoCoreMat) {
+        const atpNorm = Math.max(0.15, Math.min(1.4, metabolicState.atp / 100));
+        this.mitoCoreMat.emissiveIntensity = 0.35 + atpNorm * 0.85 + Math.sin(time * 3.2) * 0.15;
+      }
 
       // Fluorescence ATP-synced bioluminescent pulse
       if (this.opticalFilter === 'fluorescence') {
@@ -1403,8 +1675,12 @@ export class Bio3DRenderer {
       }
 
       // Update Real-Time Projected Screen Coordinates for Callouts
-      this.updateProjectedCallouts(metabolicState, geneticsInfo);
-    } else {
+      if (!this.autoOrbit && this.showCalloutsProjection) {
+        this.updateProjectedCallouts(metabolicState, geneticsInfo);
+      } else if (this.projectedCallouts.length > 0) {
+        this.projectedCallouts = [];
+      }
+    } else if (!isNanoscale) {
       this.projectedCallouts = [];
     }
 
@@ -1509,7 +1785,7 @@ export class Bio3DRenderer {
           transparent: true,
           opacity: 0.62,
           roughness: 0.25,
-          transmission: 0.35
+          transmission: this.qualityMode === 'eco' ? 0 : 0.35
         });
         mesh = new THREE.Mesh(geo, mat);
         // Inner nucleus core
@@ -1754,7 +2030,7 @@ export class Bio3DRenderer {
       list.push({
         id: 'lyso',
         name: 'Lysosome',
-        detail: 'Acid Hydrolases pH 4.8',
+        detail: 'pH 4.8',
         screenX: proj.x,
         screenY: proj.y,
         color: '#ef4444',
@@ -1762,13 +2038,28 @@ export class Bio3DRenderer {
       });
     }
 
+    // Rough ER
+    if (this.erGroup) {
+      const pos = this.erGroup.position;
+      const proj = this.projectToScreen(pos.x + 18, pos.y + 22, pos.z);
+      list.push({
+        id: 'er',
+        name: 'ER',
+        detail: 'Protein Factory',
+        screenX: proj.x,
+        screenY: proj.y,
+        color: '#6366f1',
+        visible: proj.visible
+      });
+    }
+
     // Flagellin
     if (geneticsInfo.flagellinActive && this.flagellumMesh) {
-      const proj = this.projectToScreen(-160, 0, 0);
+      const proj = this.projectToScreen(-155, 0, 0);
       list.push({
         id: 'flag',
-        name: 'Flagellum Motor',
-        detail: 'Motility Active (+140%)',
+        name: 'Flagellum',
+        detail: 'Movement Active',
         screenX: proj.x,
         screenY: proj.y,
         color: '#38bdf8',
@@ -1779,11 +2070,77 @@ export class Bio3DRenderer {
     this.projectedCallouts = list;
   }
 
+  private updateNanoscaleCallouts(): void {
+    const list: OrganelleScreenPos[] = [];
+    if (this.dnaHelixGroup) {
+      const p = this.dnaHelixGroup.position;
+      const proj = this.projectToScreen(p.x - 4, p.y + 58, p.z);
+      list.push({
+        id: 'dna_helix',
+        name: 'DNA Double Helix',
+        detail: 'Genetic Blueprint',
+        screenX: proj.x,
+        screenY: proj.y,
+        color: '#38bdf8',
+        visible: proj.visible
+      });
+    }
+    if (this.mrnaFilamentMesh) {
+      const dnaP = this.dnaHelixGroup?.position ?? new THREE.Vector3(-30, 0, 0);
+      const riboP = this.ribosomeGroup?.position ?? new THREE.Vector3(30, -3, 0);
+      const proj = this.projectToScreen((dnaP.x + riboP.x) * 0.5, (dnaP.y + riboP.y) * 0.5 + 8, 4);
+      list.push({
+        id: 'mrna',
+        name: 'mRNA Strand',
+        detail: 'Message Copy',
+        screenX: proj.x,
+        screenY: proj.y,
+        color: '#facc15',
+        visible: proj.visible
+      });
+    }
+    if (this.ribosomeGroup) {
+      const p = this.ribosomeGroup.position;
+      const proj = this.projectToScreen(p.x + 2, p.y - 14, p.z);
+      list.push({
+        id: 'ribosome',
+        name: 'Ribosome',
+        detail: 'Protein Builder',
+        screenX: proj.x,
+        screenY: proj.y,
+        color: '#ec4899',
+        visible: proj.visible
+      });
+      const pepProj = this.projectToScreen(p.x + 12, p.y + 26, p.z);
+      list.push({
+        id: 'protein',
+        name: 'Protein Chain',
+        detail: 'Amino Acids',
+        screenX: pepProj.x,
+        screenY: pepProj.y,
+        color: '#22d3ee',
+        visible: pepProj.visible
+      });
+    }
+    this.projectedCallouts = list;
+  }
+
   public dispose(): void {
     if (this.cleanupListeners) {
       this.cleanupListeners();
       this.cleanupListeners = null;
     }
+
+    const canvas = this.renderer.domElement;
+    if (this.contextLostHandler) {
+      canvas.removeEventListener('webglcontextlost', this.contextLostHandler, false);
+      this.contextLostHandler = null;
+    }
+    if (this.contextRestoredHandler) {
+      canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler, false);
+      this.contextRestoredHandler = null;
+    }
+    this.onContextLostCallback = null;
 
     this.scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh;
