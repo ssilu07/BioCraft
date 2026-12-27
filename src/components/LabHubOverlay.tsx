@@ -166,7 +166,7 @@ export const LabHubOverlay: React.FC<LabHubOverlayProps> = React.memo(({
       dir={dir}
       role="region"
       aria-label="BioCraft Lab Hub"
-      className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between px-3 sm:px-6 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(var(--ad-banner-height,0px)+var(--safe-bottom,0px)+14px)] overflow-y-auto"
+      className="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between px-3 sm:px-6 pt-[max(1rem,var(--safe-top,0px))] pb-[calc(var(--ad-banner-height,0px)+var(--safe-bottom,0px)+14px)] overflow-y-auto"
     >
       {/* Subtle top & bottom gradient scrim so center 3D cell stays crystal-clear */}
       <div
@@ -239,7 +239,7 @@ export const LabHubOverlay: React.FC<LabHubOverlayProps> = React.memo(({
       </div>
 
       {/* CENTER SPACER: Keeps the live 3D cell unobstructed and prominent */}
-      <div className="flex-1 min-h-[110px] sm:min-h-[170px]" />
+      <div className="flex-1 min-h-[64px] sm:min-h-[140px]" />
 
       {/* BOTTOM ACTION DECK: 5 Game-Mode Cards + Secondary Strip */}
       <div className="w-full max-w-5xl mx-auto flex flex-col gap-3 pointer-events-auto">

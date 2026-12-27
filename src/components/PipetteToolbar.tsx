@@ -99,7 +99,8 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = React.memo(({
 
       <aside
         dir={dir}
-        className="fixed top-[116px] sm:top-[118px] start-2.5 sm:start-3 z-30 transition-all duration-300 ease-in-out"
+        style={{ top: 'calc(var(--safe-top, 0px) + 116px)' }}
+        className="fixed start-2.5 sm:start-3 z-30 transition-all duration-300 ease-in-out"
       >
         {/* Collapsed Pill Button */}
         {isCollapsed ? (
@@ -133,7 +134,7 @@ export const PipetteToolbar: React.FC<PipetteToolbarProps> = React.memo(({
         ) : (
           /* Expanded Drawer */
           <div
-            style={{ maxHeight: 'calc(100dvh - 246px - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
+            style={{ maxHeight: 'calc(100dvh - 268px - var(--safe-top, 0px) - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
             className={`flex flex-col items-center gap-1.5 p-2 rounded-2xl border backdrop-blur-md shadow-2xl overflow-y-auto transition-all w-[62px] ${
               isDark
                 ? 'bg-slate-950/92 border-cyan-500/40 text-slate-100 eco-surface-dark'

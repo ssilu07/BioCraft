@@ -178,6 +178,13 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
     };
 
     window.addEventListener('resize', handleResize);
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        handleResize();
+      });
+      resizeObserver.observe(containerRef.current);
+    }
     handleResize();
 
     let animId: number | null = null;
@@ -240,6 +247,9 @@ export const MicroscopeCanvas: React.FC<MicroscopeCanvasProps> = ({
       window.removeEventListener('biocraft-resume-3d', resumeLoop);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('resize', handleResize);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      }
       renderer3D.dispose();
       rendererRef.current = null;
     };

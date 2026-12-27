@@ -109,7 +109,11 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = React.memo(({
         />
       )}
 
-      <aside dir={dir} className="fixed top-[116px] sm:top-[118px] end-2.5 sm:end-3 z-30 transition-all duration-300 ease-in-out">
+      <aside
+        dir={dir}
+        style={{ top: 'calc(var(--safe-top, 0px) + 116px)' }}
+        className="fixed end-2.5 sm:end-3 z-30 transition-all duration-300 ease-in-out"
+      >
         {/* Collapsed Compact Pill */}
         {isCollapsed ? (
           <button
@@ -134,7 +138,7 @@ export const BioTelemetryHUD: React.FC<BioTelemetryHUDProps> = React.memo(({
         ) : (
           /* Full Telemetry Drawer */
           <div
-            style={{ maxHeight: 'calc(100dvh - 196px - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
+            style={{ maxHeight: 'calc(100dvh - 196px - var(--safe-top, 0px) - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px))' }}
             className={`max-w-[calc(100vw-24px)] w-72 sm:w-80 overflow-y-auto rounded-2xl border p-3.5 shadow-2xl backdrop-blur-md flex flex-col gap-3 text-xs transition-all ${
               isDark
                 ? 'bg-slate-950/92 border-cyan-500/40 text-slate-100 eco-surface-dark'

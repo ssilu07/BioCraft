@@ -1,8 +1,10 @@
 package com.royals.biocraft;
 
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
@@ -22,8 +24,19 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(BillingPlugin.class);
+        registerPlugin(BannerDockPlugin.class);
         super.onCreate(savedInstanceState);
         applyDarkBackground();
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            final boolean isDebuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+            getBridge().getWebView().addJavascriptInterface(new Object() {
+                @JavascriptInterface
+                public boolean isDebug() {
+                    return isDebuggable;
+                }
+            }, "AndroidBuildInfo");
+        }
 
         // Route Android hardware Back button to close the topmost open web modal first.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

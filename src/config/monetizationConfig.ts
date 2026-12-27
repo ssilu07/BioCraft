@@ -2,18 +2,45 @@
  * monetizationConfig.ts
  * Centralized AdMob & Google Play Subscription Configuration for BioCraft.
  *
- * Production AdMob Ad Unit IDs are configured below (`USE_TEST_ADS: false`).
+ * Automatically uses Google's official AdMob Test IDs in dev/debug Android builds
+ * (detected via Vite `DEV` or `window.AndroidBuildInfo.isDebug()`), and real
+ * production AdMob Ad Unit IDs in signed release builds.
  */
 
-export const MONETIZATION_CONFIG = {
-  // Production AdMob ads enabled for Play Store release
-  USE_TEST_ADS: false,
+export const TEST_ANDROID_ADMOB_IDS = {
+  ANDROID_BANNER: 'ca-app-pub-3940256099942544/6300978111',
+  ANDROID_INTERSTITIAL: 'ca-app-pub-3940256099942544/1033173712',
+  ANDROID_REWARDED: 'ca-app-pub-3940256099942544/5224354917',
+} as const;
 
-  // Real Android AdMob Ad Unit IDs
-  ADMOB_IDS: {
-    ANDROID_BANNER: 'ca-app-pub-1811294933992844/9739201630',
-    ANDROID_INTERSTITIAL: 'ca-app-pub-1811294933992844/6868836579',
-    ANDROID_REWARDED: 'ca-app-pub-1811294933992844/1233578543',
+export const PROD_ANDROID_ADMOB_IDS = {
+  ANDROID_BANNER: 'ca-app-pub-1811294933992844/9739201630',
+  ANDROID_INTERSTITIAL: 'ca-app-pub-1811294933992844/6868836579',
+  ANDROID_REWARDED: 'ca-app-pub-1811294933992844/1233578543',
+} as const;
+
+export function isDebugAdEnvironment(): boolean {
+  const isViteDev = Boolean((import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV);
+  const isAndroidDebug = Boolean(
+    typeof window !== 'undefined' &&
+      (window as unknown as { AndroidBuildInfo?: { isDebug?: () => boolean } }).AndroidBuildInfo?.isDebug?.()
+  );
+  return isViteDev || isAndroidDebug;
+}
+
+export function getActiveAdMobIds() {
+  return isDebugAdEnvironment() ? TEST_ANDROID_ADMOB_IDS : PROD_ANDROID_ADMOB_IDS;
+}
+
+export const MONETIZATION_CONFIG = {
+  // Automatically true in dev/debug builds, false in signed Play Store release builds
+  get USE_TEST_ADS(): boolean {
+    return isDebugAdEnvironment();
+  },
+
+  // Dynamically resolves test IDs in debug builds and production IDs in release builds
+  get ADMOB_IDS() {
+    return getActiveAdMobIds();
   },
 
   // Interstitial pacing controls (respectful UX + policy-safe, never interrupts rapid navigation)

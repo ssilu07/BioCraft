@@ -10,8 +10,9 @@
 }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
 
-# Keep Google Mobile Ads (AdMob) & Capacitor AdMob plugin
+# Keep Google Mobile Ads (AdMob), UMP Consent & Capacitor AdMob plugin
 -keep class com.google.android.gms.ads.** { *; }
+-keep class com.google.android.ump.** { *; }
 -keep class com.getcapacitor.community.admob.** { *; }
 
 # Keep Google Play Billing Library

@@ -219,7 +219,8 @@ export const TopControlBar: React.FC<TopControlBarProps> = React.memo(({
   return (
     <header
       dir={dir}
-      className={`fixed top-2 left-2 right-2 sm:top-2.5 sm:left-3 sm:right-3 z-40 h-12 sm:h-[52px] flex items-center justify-between gap-1 sm:gap-2 px-1.5 sm:px-2.5 rounded-2xl border backdrop-blur-md shadow-xl transition-colors ${
+      style={{ top: 'calc(var(--safe-top, 0px) + 8px)' }}
+      className={`fixed left-2 right-2 sm:left-3 sm:right-3 z-40 h-12 sm:h-[52px] flex items-center justify-between gap-1 sm:gap-2 px-1.5 sm:px-2.5 rounded-2xl border backdrop-blur-md shadow-xl transition-colors ${
         isDark
           ? 'bg-slate-950/88 border-cyan-500/25 text-slate-100 eco-surface-dark'
           : 'bg-white/95 border-slate-300 text-slate-900 shadow-slate-200/80 eco-surface-light'
@@ -403,7 +404,7 @@ export const TopControlBar: React.FC<TopControlBarProps> = React.memo(({
             <div
               role="menu"
               aria-label={t.hud.more}
-              className={`fixed sm:absolute top-16 sm:top-12 end-2 sm:end-0 w-[min(19rem,calc(100vw-16px))] max-h-[calc(100dvh-84px-var(--ad-banner-height,0px))] overflow-y-auto rounded-2xl border p-3 shadow-2xl z-50 backdrop-blur-xl flex flex-col gap-2.5 ${
+              className={`fixed sm:absolute top-[calc(var(--safe-top,0px)+64px)] sm:top-12 end-2 sm:end-0 w-[min(19rem,calc(100vw-16px))] max-h-[calc(100dvh-84px-var(--safe-top,0px)-var(--ad-banner-height,0px)-var(--safe-bottom,0px))] overflow-y-auto rounded-2xl border p-3 shadow-2xl z-50 backdrop-blur-xl flex flex-col gap-2.5 ${
                 isDark
                   ? 'bg-slate-950/96 border-cyan-500/40 text-slate-100 eco-surface-dark'
                   : 'bg-white/98 border-slate-300 text-slate-900 eco-surface-light'

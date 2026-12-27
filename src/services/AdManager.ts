@@ -1,16 +1,19 @@
 /**
  * AdManager.ts
  * Unified Google AdMob Controller for BioCraft (Banner, Interstitial, Rewarded).
- * - Automatically respects Pro Subscription & 15-min Rewarded Pass status
- * - Tracks live Adaptive Banner height and publishes `--ad-banner-height` CSS var
- *   so HUD panels, Codon ribbon, and microscope controls NEVER overlap or clip
- * - Single-flight preloading with safe retry backoff for high show rate & zero wasted requests
- * - Strict cooldown & natural-break pacing (policy-safe, non-spammy)
+ * - Uses native `BannerDock` plugin on Android so banner ads live in a dedicated
+ *   non-overlapping LinearLayout container stacked strictly BELOW the WebView
+ *   (zero overlap with 3D cell canvas, HUD controls, Lab Hub, or modals)
+ * - Gathers Google UMP consent before initializing MobileAds
+ * - Automatically switches to Google Test Ad IDs in debug/dev builds
+ * - Never hides the banner on `visibilitychange` and safely recovers on resume/online
+ * - Strict cooldown & natural-break pacing for interstitials
  */
 
-import { Capacitor, PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import {
   AdMob,
+  AdmobConsentStatus,
   BannerAdOptions,
   BannerAdPosition,
   BannerAdSize,
@@ -23,6 +26,26 @@ import {
   InterstitialAdPluginEvents,
 } from '@capacitor-community/admob';
 import { MONETIZATION_CONFIG } from '../config/monetizationConfig';
+
+interface BannerDockPlugin {
+  showBanner(options: { adId: string; isTesting?: boolean }): Promise<{ docked: boolean }>;
+  hideBanner(): Promise<{ hidden: boolean }>;
+  setTheme(options: { theme: 'dark' | 'light' }): Promise<void>;
+  addListener(
+    eventName: 'bannerLoaded',
+    listenerFunc: (info: { docked: boolean; widthDp: number; heightDp: number }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'bannerFailed',
+    listenerFunc: (info: { code: number; message: string }) => void
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'bannerHidden',
+    listenerFunc: (info: { docked: boolean }) => void
+  ): Promise<PluginListenerHandle>;
+}
+
+const BannerDock = registerPlugin<BannerDockPlugin>('BannerDock');
 
 type BannerHeightListener = (heightPx: number) => void;
 
@@ -38,11 +61,18 @@ class AdManagerService {
   private initializingPromise: Promise<void> | null = null;
   private isNative = false;
   private isProActive = false;
+  private canRequestAds = true;
+  private useNativeBannerDock = false;
 
   // Banner state
   private bannerVisible = false;
+  private bannerDocked = false;
   private bannerHeightPx = 0;
   private bannerListenersBound = false;
+  private lifecycleListenersBound = false;
+  private bannerRetryTimer: number | null = null;
+  private bannerRetryAttempt = 0;
+  private currentTheme: 'dark' | 'light' = 'dark';
   private bannerHeightListeners = new Set<BannerHeightListener>();
 
   // Interstitial state
@@ -63,13 +93,21 @@ class AdManagerService {
 
   constructor() {
     this.isNative = Capacitor.isNativePlatform();
+    this.useNativeBannerDock =
+      this.isNative &&
+      Capacitor.getPlatform() === 'android' &&
+      Capacitor.isPluginAvailable('BannerDock');
   }
 
   // ---------------------------------------------------------------------------
-  // Banner Height Subscription (drives CSS var & React state)
+  // Banner Height & Dock State (drives CSS vars & React state)
   // ---------------------------------------------------------------------------
   getBannerHeight(): number {
     return this.bannerHeightPx;
+  }
+
+  isBannerDocked(): boolean {
+    return this.bannerDocked;
   }
 
   onBannerHeightChange(listener: BannerHeightListener): () => void {
@@ -80,13 +118,40 @@ class AdManagerService {
     };
   }
 
+  private setBannerDockedState(docked: boolean): void {
+    this.bannerDocked = docked;
+    if (typeof document !== 'undefined') {
+      const root = document.documentElement;
+      if (docked) {
+        // Native LinearLayout already shrunk the WebView strictly above the banner;
+        // keep CSS offset 0px and let :root[data-ad-banner="docked"] zero --safe-bottom.
+        root.setAttribute('data-ad-banner', 'docked');
+        root.style.setProperty('--ad-banner-height', '0px');
+      } else if (this.bannerHeightPx > 0) {
+        root.setAttribute('data-ad-banner', 'overlay');
+      } else {
+        root.removeAttribute('data-ad-banner');
+      }
+    }
+  }
+
   private setBannerHeight(heightPx: number): void {
-    const clamped = Math.max(0, Math.round(heightPx));
+    // When the native non-overlapping dock is active, the WebView itself is already
+    // sized strictly above the banner — CSS height offset must remain 0px.
+    const clamped = this.useNativeBannerDock ? 0 : Math.max(0, Math.round(heightPx));
     if (this.bannerHeightPx === clamped) return;
     this.bannerHeightPx = clamped;
 
     if (typeof document !== 'undefined') {
-      document.documentElement.style.setProperty('--ad-banner-height', `${clamped}px`);
+      const root = document.documentElement;
+      root.style.setProperty('--ad-banner-height', `${clamped}px`);
+      if (!this.bannerDocked) {
+        if (clamped > 0) {
+          root.setAttribute('data-ad-banner', 'overlay');
+        } else {
+          root.removeAttribute('data-ad-banner');
+        }
+      }
     }
 
     for (const listener of this.bannerHeightListeners) {
@@ -98,8 +163,18 @@ class AdManagerService {
     }
   }
 
+  async setBannerTheme(theme: 'dark' | 'light'): Promise<void> {
+    this.currentTheme = theme;
+    if (!this.useNativeBannerDock) return;
+    try {
+      await BannerDock.setTheme({ theme });
+    } catch {
+      // ignore if plugin unavailable
+    }
+  }
+
   // ---------------------------------------------------------------------------
-  // Core Initialization
+  // Core Initialization (UMP Consent -> AdMob SDK -> Listeners)
   // ---------------------------------------------------------------------------
   async initialize(): Promise<void> {
     if (this.initialized || !this.isNative) return;
@@ -107,12 +182,34 @@ class AdManagerService {
 
     this.initializingPromise = (async () => {
       try {
+        // 1. Gather Google UMP Consent before requesting ads (EEA/UK/CH compliance)
+        try {
+          let consent = await AdMob.requestConsentInfo();
+          if (consent.isConsentFormAvailable && consent.status === AdmobConsentStatus.REQUIRED) {
+            consent = await AdMob.showConsentForm();
+          }
+          this.canRequestAds = consent.canRequestAds !== false;
+        } catch {
+          // Offline or UMP not configured — degrade gracefully
+          this.canRequestAds = true;
+        }
+
+        if (!this.canRequestAds) {
+          return;
+        }
+
+        // 2. Initialize AdMob SDK
         await AdMob.initialize({
           initializeForTesting: MONETIZATION_CONFIG.USE_TEST_ADS,
         });
         this.initialized = true;
         await this.bindBannerListeners();
         await this.bindInterstitialListeners();
+        this.bindLifecycleRecovery();
+
+        if (this.useNativeBannerDock) {
+          void this.setBannerTheme(this.currentTheme);
+        }
       } catch (err) {
         console.warn('[AdManager] Init skipped or failed:', err);
       } finally {
@@ -127,14 +224,39 @@ class AdManagerService {
     if (this.bannerListenersBound || !this.isNative) return;
     this.bannerListenersBound = true;
     try {
+      if (this.useNativeBannerDock) {
+        await BannerDock.addListener('bannerLoaded', () => {
+          this.bannerRetryAttempt = 0;
+          this.clearBannerRetry();
+          if (!this.isProActive && this.bannerVisible) {
+            this.setBannerDockedState(true);
+            this.setBannerHeight(0);
+          }
+        });
+        await BannerDock.addListener('bannerFailed', () => {
+          this.setBannerDockedState(false);
+          this.setBannerHeight(0);
+          this.scheduleBannerRetry();
+        });
+        await BannerDock.addListener('bannerHidden', () => {
+          this.setBannerDockedState(false);
+          this.setBannerHeight(0);
+        });
+        return;
+      }
+
+      // Fallback listener path (e.g. non-Android native platforms)
       await AdMob.addListener(BannerAdPluginEvents.SizeChanged, (info: AdMobBannerSize) => {
         if (!this.isProActive && this.bannerVisible && info && info.height > 0) {
           this.setBannerHeight(info.height);
+        } else if (info && info.height === 0) {
+          this.setBannerHeight(0);
         }
       });
       await AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+        this.bannerRetryAttempt = 0;
+        this.clearBannerRetry();
         if (!this.isProActive && this.bannerVisible && this.bannerHeightPx === 0) {
-          // Adaptive banner safe fallback height until SizeChanged reports exact px
           this.setBannerHeight(60);
         }
       });
@@ -142,10 +264,54 @@ class AdManagerService {
         if (this.bannerHeightPx !== 0) {
           this.setBannerHeight(0);
         }
+        this.scheduleBannerRetry();
       });
     } catch (err) {
       console.warn('[AdManager] bindBannerListeners failed:', err);
     }
+  }
+
+  private bindLifecycleRecovery(): void {
+    if (this.lifecycleListenersBound || typeof document === 'undefined') return;
+    this.lifecycleListenersBound = true;
+
+    const recoverBanner = () => {
+      if (!this.isNative || !this.initialized || this.isProActive || !this.canRequestAds) return;
+      // Never hide banner on visibilitychange; only restore/retry when visible or back online
+      if (!this.bannerDocked && this.bannerHeightPx === 0) {
+        void this.showBanner(false);
+      }
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        recoverBanner();
+      }
+    });
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', recoverBanner);
+    }
+  }
+
+  private clearBannerRetry(): void {
+    if (this.bannerRetryTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(this.bannerRetryTimer);
+      this.bannerRetryTimer = null;
+    }
+  }
+
+  private scheduleBannerRetry(): void {
+    if (this.isProActive || !this.isNative || typeof window === 'undefined') return;
+    this.clearBannerRetry();
+    const delayMs = Math.min(120000, 15000 * Math.pow(2, this.bannerRetryAttempt));
+    this.bannerRetryAttempt = Math.min(this.bannerRetryAttempt + 1, 4);
+    this.bannerRetryTimer = window.setTimeout(() => {
+      this.bannerRetryTimer = null;
+      if (!this.isProActive && !this.bannerDocked && this.bannerHeightPx === 0) {
+        void this.showBanner(false);
+      }
+    }, delayMs);
   }
 
   private async bindInterstitialListeners(): Promise<void> {
@@ -175,9 +341,6 @@ class AdManagerService {
       await AdMob.addListener(InterstitialAdPluginEvents.Dismissed, () => {
         this.isShowingInterstitial = false;
         this.interstitialLoaded = false;
-        if (!this.isProActive) {
-          void this.prepareInterstitial(false);
-        }
       });
     } catch (err) {
       console.warn('[AdManager] bindInterstitialListeners failed:', err);
@@ -206,7 +369,7 @@ class AdManagerService {
   }
 
   // ---------------------------------------------------------------------------
-  // Banner Controls
+  // Banner Controls (Dedicated Native Non-Overlapping Dock on Android)
   // ---------------------------------------------------------------------------
   async showBanner(isPro: boolean): Promise<void> {
     this.isProActive = isPro;
@@ -215,16 +378,32 @@ class AdManagerService {
       return;
     }
     if (!this.isNative) {
+      this.setBannerDockedState(false);
       this.setBannerHeight(0);
       return;
     }
 
     await this.initialize();
-    if (!this.initialized) return;
+    if (!this.initialized || !this.canRequestAds || this.isProActive) return;
 
-    // Preload interstitial for active free users right after init
-    void this.prepareInterstitial(false);
+    if (this.useNativeBannerDock) {
+      try {
+        this.bannerVisible = true;
+        await BannerDock.setTheme({ theme: this.currentTheme });
+        await BannerDock.showBanner({
+          adId: MONETIZATION_CONFIG.ADMOB_IDS.ANDROID_BANNER,
+          isTesting: MONETIZATION_CONFIG.USE_TEST_ADS,
+        });
+      } catch (err) {
+        this.bannerVisible = false;
+        this.setBannerDockedState(false);
+        this.setBannerHeight(0);
+        console.warn('[AdManager] BannerDock.showBanner failed:', err);
+      }
+      return;
+    }
 
+    // Fallback for non-Android native platforms
     if (this.bannerVisible) {
       try {
         await AdMob.resumeBanner();
@@ -232,7 +411,6 @@ class AdManagerService {
           this.setBannerHeight(60);
         }
       } catch {
-        // Fallback: re-request banner below
         this.bannerVisible = false;
       }
       if (this.bannerVisible) return;
@@ -258,12 +436,19 @@ class AdManagerService {
 
   async hideBanner(): Promise<void> {
     this.isProActive = true;
+    this.clearBannerRetry();
     this.clearInterstitialRetry();
+    this.setBannerDockedState(false);
     this.setBannerHeight(0);
 
     if (!this.isNative || !this.bannerVisible) return;
+    this.bannerVisible = false;
     try {
-      await AdMob.hideBanner();
+      if (this.useNativeBannerDock) {
+        await BannerDock.hideBanner();
+      } else {
+        await AdMob.hideBanner();
+      }
     } catch (err) {
       console.warn('[AdManager] hideBanner failed:', err);
     }
@@ -273,13 +458,13 @@ class AdManagerService {
   // Interstitial Controls (High Show Rate + Respectful Pacing)
   // ---------------------------------------------------------------------------
   async prepareInterstitial(isPro = this.isProActive): Promise<void> {
-    if (isPro || !this.isNative) return;
+    if (isPro || !this.isNative || !this.canRequestAds) return;
     if (this.interstitialLoaded || this.isPreparingInterstitial || this.isShowingInterstitial) {
       return;
     }
 
     await this.initialize();
-    if (!this.initialized || this.isProActive) return;
+    if (!this.initialized || !this.canRequestAds || this.isProActive) return;
 
     this.isPreparingInterstitial = true;
     const options: AdOptions = {
@@ -305,7 +490,7 @@ class AdManagerService {
     opts: InterstitialTriggerOptions = {}
   ): Promise<boolean> {
     this.isProActive = isPro;
-    if (isPro || !this.isNative || this.isShowingInterstitial || this.isShowingRewarded) {
+    if (isPro || !this.isNative || !this.canRequestAds || this.isShowingInterstitial || this.isShowingRewarded) {
       return false;
     }
 
@@ -313,9 +498,8 @@ class AdManagerService {
     const force = Boolean(opts.force);
 
     // Grace period from cold start so users never get hit immediately on launch
-    const minLaunchGrace = force ? 10 * 1000 : MONETIZATION_CONFIG.INTERSTITIAL_FIRST_DELAY_MS;
+    const minLaunchGrace = force ? 15 * 1000 : MONETIZATION_CONFIG.INTERSTITIAL_FIRST_DELAY_MS;
     if (now - this.sessionStartedAt < minLaunchGrace) {
-      void this.prepareInterstitial(false);
       return false;
     }
 
@@ -324,21 +508,23 @@ class AdManagerService {
       if (!force) {
         this.interstitialActionCount += 1;
       }
-      void this.prepareInterstitial(false);
       return false;
     }
 
-    // For minor transitions (mode switch / closing a lab drawer), require at least N actions
+    // For minor transitions (closing a lab modal), require at least N actions
     if (!force) {
       this.interstitialActionCount += 1;
       if (this.interstitialActionCount < MONETIZATION_CONFIG.INTERSTITIAL_MIN_ACTIONS) {
-        void this.prepareInterstitial(false);
+        // Preload right before threshold so the next natural break has an ad ready
+        if (this.interstitialActionCount === MONETIZATION_CONFIG.INTERSTITIAL_MIN_ACTIONS - 1) {
+          void this.prepareInterstitial(false);
+        }
         return false;
       }
     }
 
     await this.initialize();
-    if (!this.initialized) return false;
+    if (!this.initialized || !this.canRequestAds) return false;
 
     // Never stall gameplay waiting for a network fetch — only show when already loaded
     if (!this.interstitialLoaded) {
@@ -357,7 +543,6 @@ class AdManagerService {
       this.isShowingInterstitial = false;
       this.interstitialLoaded = false;
       console.warn('[AdManager] showInterstitial failed:', err);
-      void this.prepareInterstitial(false);
       return false;
     }
   }
@@ -366,11 +551,11 @@ class AdManagerService {
   // Rewarded Video Controls (Lazy Preload + Instant Playback)
   // ---------------------------------------------------------------------------
   async prepareRewarded(isPro = this.isProActive): Promise<void> {
-    if (isPro || !this.isNative) return;
+    if (isPro || !this.isNative || !this.canRequestAds) return;
     if (this.rewardedLoaded || this.isPreparingRewarded || this.isShowingRewarded) return;
 
     await this.initialize();
-    if (!this.initialized) return;
+    if (!this.initialized || !this.canRequestAds) return;
 
     this.isPreparingRewarded = true;
     const options: RewardAdOptions = {
@@ -399,7 +584,7 @@ class AdManagerService {
     }
 
     await this.initialize();
-    if (!this.initialized) return false;
+    if (!this.initialized || !this.canRequestAds) return false;
 
     this.isShowingRewarded = true;
 

@@ -2,14 +2,25 @@
 
 :root {
   --ad-banner-height: 0px;
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, var(--safe-area-inset-top, 0px));
+  --safe-bottom: env(safe-area-inset-bottom, var(--safe-area-inset-bottom, 0px));
+}
+
+:root[data-ad-banner="docked"] {
+  /* Native Android BannerDock already absorbs bottom system bar insets and resizes the WebView above the ad */
+  --ad-banner-height: 0px;
+  --safe-bottom: 0px;
 }
 
 @layer base {
   html, body, #root {
     background-color: #030712;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow: hidden;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }

@@ -5,7 +5,6 @@
  */
 
 import React, { Suspense, lazy, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { fireCelebrationConfetti } from './utils/celebration';
 import { Target, Flame, FlaskConical, X, Sparkles } from 'lucide-react';
 import { CellPhysicsEngine } from './engine/CellPhysicsEngine';
@@ -142,6 +141,7 @@ export const App: React.FC = () => {
       const root = document.getElementById('root');
       if (root) root.style.backgroundColor = bg;
     }
+    void adManager.setBannerTheme(theme);
   }, [theme]);
 
   // Graphics Quality Mode ('eco' default on mobile/touch/Capacitor Android, 'high' on desktop)
@@ -1138,7 +1138,6 @@ export const App: React.FC = () => {
   const nextIncompleteMission =
     MISSIONS.find((m) => !completedMissions.includes(m.id)) || MISSIONS[0];
 
-  const isNativeBannerActive = !hasProAccess && Capacitor.isNativePlatform();
   const bottomOffsetStyle: React.CSSProperties = {
     bottom: isCodonRibbonExpanded
       ? isMobile
@@ -1147,12 +1146,8 @@ export const App: React.FC = () => {
       : 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 74px)',
   };
   const canvasBottomOffsetClass = isCodonRibbonExpanded
-    ? !isNativeBannerActive
-      ? 'bottom-[206px] sm:bottom-[184px]'
-      : 'bottom-[252px] sm:bottom-[230px]'
-    : !isNativeBannerActive
-    ? 'bottom-[74px]'
-    : 'bottom-[122px]';
+    ? 'bottom-[206px] sm:bottom-[184px]'
+    : 'bottom-[74px]';
 
   // Stabilized callbacks for memoized HUD components
   const handleOpenHub = useCallback(() => setIsHubOpen(true), []);
@@ -1427,7 +1422,7 @@ export const App: React.FC = () => {
   return (
     <div
       data-quality={qualityMode}
-      className={`relative w-screen h-screen overflow-hidden font-sans transition-colors duration-300 ${
+      className={`relative w-full h-full overflow-hidden font-sans transition-colors duration-300 ${
         qualityMode === 'eco' ? 'eco-mobile-surface' : ''
       } ${
         theme === 'dark' ? 'bg-[#030712] text-slate-100' : 'bg-[#f8fafc] text-slate-900'
@@ -1478,7 +1473,8 @@ export const App: React.FC = () => {
       {!isHubOpen && primaryObjective !== 'none' && (
         <div
           dir={dir}
-          className="fixed top-[60px] sm:top-[66px] left-1/2 -translate-x-1/2 z-35 max-w-[calc(100vw-16px)] flex justify-center pointer-events-auto"
+          style={{ top: 'calc(var(--safe-top, 0px) + 60px)' }}
+          className="fixed left-1/2 -translate-x-1/2 z-35 max-w-[calc(100vw-16px)] flex justify-center pointer-events-auto"
         >
           {primaryObjective === 'daily' && (
             <button
@@ -1613,7 +1609,8 @@ export const App: React.FC = () => {
       {!isHubOpen && primaryObjective === 'none' && !isHintDismissed && (
         <div
           dir={dir}
-          className="fixed top-[60px] sm:top-[66px] left-1/2 -translate-x-1/2 z-35 max-w-[calc(100vw-16px)] flex justify-center pointer-events-auto"
+          style={{ top: 'calc(var(--safe-top, 0px) + 60px)' }}
+          className="fixed left-1/2 -translate-x-1/2 z-35 max-w-[calc(100vw-16px)] flex justify-center pointer-events-auto"
         >
           <div
             className={`w-[min(34rem,calc(100vw-16px))] rounded-2xl border px-3 py-1.5 backdrop-blur-md shadow-lg text-[10.5px] sm:text-xs font-medium flex items-center justify-between gap-2 ${

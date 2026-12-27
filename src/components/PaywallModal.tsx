@@ -75,11 +75,14 @@ export const PaywallModal: React.FC<PaywallModalProps> = ({ theme }) => {
       aria-modal="true"
       aria-labelledby="paywall-modal-title"
       dir={dir}
-      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      style={{
+        paddingTop: 'calc(var(--safe-top, 0px) + 12px)',
+        paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)',
+      }}
       className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md"
     >
       <div
-        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        style={{ maxHeight: 'calc(100dvh - var(--safe-top, 0px) - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
         className={`relative w-full max-w-lg overflow-y-auto rounded-3xl border p-5 sm:p-6 flex flex-col gap-4 shadow-2xl ${
           isDark
             ? 'bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 border-amber-400/40 text-slate-100 shadow-[0_0_60px_rgba(245,158,11,0.2)]'

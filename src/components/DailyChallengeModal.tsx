@@ -96,11 +96,14 @@ export const DailyChallengeModal: React.FC<DailyChallengeModalProps> = ({
       aria-modal="true"
       aria-labelledby="daily-modal-title"
       dir={dir}
-      style={{ paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)' }}
+      style={{
+        paddingTop: 'calc(var(--safe-top, 0px) + 12px)',
+        paddingBottom: 'calc(var(--ad-banner-height, 0px) + var(--safe-bottom, 0px) + 12px)',
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fade-in"
     >
       <div
-        style={{ maxHeight: 'calc(100dvh - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
+        style={{ maxHeight: 'calc(100dvh - var(--safe-top, 0px) - var(--ad-banner-height, 0px) - var(--safe-bottom, 0px) - 28px)' }}
         className={`relative w-full max-w-2xl flex flex-col rounded-3xl border shadow-2xl overflow-hidden ${
           isDark
             ? 'bg-slate-950/95 border-amber-500/40 text-slate-100'
